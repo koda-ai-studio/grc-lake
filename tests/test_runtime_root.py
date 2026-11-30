@@ -135,7 +135,7 @@ def test_runtime_glibc_includes_vendor_security_fix(name):
     lock = Path(build_runtime_root.__file__).with_name("runtime-packages.txt")
     packages = dict(line.split("=", 1) for line in lock.read_text().splitlines())
     version, revision = packages[name].rsplit("-r", 1)
-    assert (tuple(map(int, version.split("."))), int(revision)) >= ((2, 44), 16)
+    assert (tuple(map(int, version.split("."))), int(revision)) >= ((2, 44), 25)
 
 
 def test_builder_libcrypt_matches_pinned_runtime_glibc():
