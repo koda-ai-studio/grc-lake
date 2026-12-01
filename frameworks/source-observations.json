@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "soc2": {
+      "official_source_url": "https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022",
+      "observed_sha256": "179fa9fbca0e10f3a89a48d3f7b74e7c50c3096db9f84696f6494dc95e83eb19",
+      "pulled_at": "2026-12-01T17:13:06.928755Z"
+    },
+    "nist-ai-rmf": {
+      "official_source_url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-ai-rmf-10",
+      "observed_sha256": "2af39318af9c1f44bdf8b402de29c7239c96fd2ab5a6e29f6b24a6f69da03679",
+      "pulled_at": "2026-12-01T17:13:07.154222Z"
+    },
+    "fedramp-moderate": {
+      "official_source_url": "https://csrc.nist.gov/publications/detail/sp/800-53b/final",
+      "observed_sha256": "779351143b13ed7fa304a9a14aa2de6ff4eff21a7367fe40cb9cb04b02fcbeec",
+      "pulled_at": "2026-12-01T17:13:21.859555Z"
+    },
+    "nist-800-53-rev5": {
+      "official_source_url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+      "observed_sha256": "dc5da31313eed2a47c0dfa87d5af31ce5f35e1d789e7ef155e23035ae05843a6",
+      "pulled_at": "2026-12-01T17:13:22.128219Z"
+    },
+    "nist-rmf-800-37r2": {
+      "official_source_url": "https://csrc.nist.gov/pubs/sp/800/37/r2/final",
+      "observed_sha256": "e97013cb5fb65c489aa0cc3b112573631de9d1fcc0666914feeffbed4eb3c2c0",
+      "pulled_at": "2026-12-01T17:13:22.369556Z"
+    },
+    "pci-dss-v4": {
+      "official_source_url": "https://www.pcisecuritystandards.org/document_library/?category=pcidss",
+      "observed_sha256": "28aee93d94c937255c4bd730a12c2cd579b2365f542d9cedea5001be1498fe46",
+      "pulled_at": "2026-12-01T17:13:37.346351Z"
+    },
+    "gdpr-2016-679": {
+      "official_source_url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "observed_sha256": "0b6041eb683794a4f6c0e18aa5f10c105056519d7db6223a9b7cd0c8a93382c7",
+      "pulled_at": "2026-12-01T17:13:37.553159Z"
+    },
+    "eu-ai-act-2024-1689": {
+      "official_source_url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "observed_sha256": "16d9a93fa59d75b9f5fc6c4285799e75f86d7dec9c2bbd78d3b0314c99254b4a",
+      "pulled_at": "2026-12-01T17:13:37.617927Z"
+    },
+    "cis_aws": {
+      "official_source_url": "https://www.cisecurity.org/benchmark/amazon_web_services",
+      "observed_sha256": "3223a16360dd6c41750c560feeb97dfcc0ce0c3c654e902bd1ae6096c404bd57",
+      "pulled_at": "2026-12-01T17:13:52.485122Z"
+    },
+    "cis-controls-v8.1": {
+      "official_source_url": "https://www.cisecurity.org/controls/v8-1",
+      "observed_sha256": "58b289b35b9a11c84c08294c70f426915e8c2554b57d5a9ebca7b50d4534d5d6",
+      "pulled_at": "2026-12-01T17:13:52.968599Z"
+    },
+    "nist-csf-2.0": {
+      "official_source_url": "https://www.nist.gov/cyberframework",
+      "observed_sha256": "6c3d7e69791a09b654c81ae4cf91a3274a170c7556a80ab9b4e70c71ca75ca03",
+      "pulled_at": "2026-12-01T17:13:53.116585Z"
+    },
+    "nist-800-171-rev3": {
+      "official_source_url": "https://csrc.nist.gov/pubs/sp/800/171/r3/final",
+      "observed_sha256": "6db66255972596890b093c267d68faca618c246ffa1d8dc1d6abc88a35598281",
+      "pulled_at": "2026-12-01T17:14:07.801433Z"
+    },
+    "nis2-2022-2555": {
+      "official_source_url": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
+      "observed_sha256": "3d3d2552cd8da632936b03ff7abd4f56dac331440ce06f73d86eaa284da15cb6",
+      "pulled_at": "2026-12-01T17:14:51.208112Z"
+    },
+    "dora-2022-2554": {
+      "official_source_url": "https://eur-lex.europa.eu/eli/reg/2022/2554/oj",
+      "observed_sha256": "543709b06a5fbb3f846ec6bded742968805adc9d79cee6dd9cf46c25bd209c25",
+      "pulled_at": "2026-12-01T17:14:51.268299Z"
+    },
+    "soc1": {
+      "official_source_url": "https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2",
+      "observed_sha256": "ebc904fa480bf194dc837b8e1d3f219a3d6af06345261a1d48ef9cbfe202f1dc",
+      "pulled_at": "2026-12-01T17:14:51.693392Z"
+    },
+    "fedramp-ksi-2026": {
+      "official_source_url": "https://raw.githubusercontent.com/FedRAMP/rules/a89d78477ddea98dc57eca24f5007794c2b4eeb6/fedramp-consolidated-rules.json",
+      "observed_sha256": "fb48d677a85d77fb72735a325de2c1945a1e0ceab1d2e655292fe9ebe3e4e0b4",
+      "pulled_at": "2026-12-01T17:15:06.301976Z"
+    }
+  }
+}

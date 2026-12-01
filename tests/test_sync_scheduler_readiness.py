@@ -43,6 +43,21 @@ def _fixture_registry(tmp_path: Path, with_sha: str | None = None) -> Path:
     }
     path = tmp_path / "registry.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
+    if with_sha:
+        (tmp_path / "source-observations.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "sources": {
+                        "demo": {
+                            "official_source_url": "https://example.com/demo",
+                            "observed_sha256": with_sha,
+                            "pulled_at": "2026-01-01T00:00:00Z",
+                        }
+                    },
+                }
+            )
+        )
     return path
 
 
@@ -54,16 +69,17 @@ def test_sync_skips_when_network_disabled(tmp_path: Path) -> None:
     assert "network disabled" in (results[0].reason or "")
 
 
-def test_sync_updates_registry_with_fetcher(tmp_path: Path) -> None:
+def test_sync_records_observation_without_changing_registry(tmp_path: Path) -> None:
     path = _fixture_registry(tmp_path)
     body = b"<official text>"
     expected_sha = hashlib.sha256(body).hexdigest()
     results = sync_frameworks(path, fetcher=lambda _url: body)
     assert results[0].state == "updated"
     assert results[0].new_sha == expected_sha
-    updated = json.loads(path.read_text(encoding="utf-8"))
-    assert updated["frameworks"][0]["source_sha256"] == expected_sha
-    assert updated["frameworks"][0]["pulled_at"]
+    observed = json.loads((tmp_path / "source-observations.json").read_text())["sources"]["demo"]
+    assert observed["observed_sha256"] == expected_sha
+    assert observed["pulled_at"]
+    assert json.loads(path.read_text())["frameworks"][0]["source_sha256"] is None
 
 
 def test_sync_unchanged_when_sha_matches(tmp_path: Path) -> None:
@@ -81,7 +97,7 @@ def test_sync_with_unchanged_content_leaves_the_registry_byte_identical(tmp_path
     first = sync_frameworks(path, fetcher=lambda _url: body)
     assert first[0].state == "updated"
     after_first = path.read_bytes()
-    history = tmp_path / "history.jsonl"
+    history = tmp_path / "source-observation-history.jsonl"
     history_after_first = history.read_bytes()
 
     second = sync_frameworks(path, fetcher=lambda _url: body)
@@ -103,10 +119,10 @@ def test_sync_advances_pulled_at_only_when_content_changes(tmp_path: Path) -> No
     assert json.loads(path.read_text(encoding="utf-8"))["frameworks"][0]["pulled_at"] == "2026-01-01T00:00:00Z"
 
     changed = sync_frameworks(path, fetcher=lambda _url: b"v2")
-    saved = json.loads(path.read_text(encoding="utf-8"))["frameworks"][0]
+    saved = json.loads((tmp_path / "source-observations.json").read_text())["sources"]["demo"]
     assert changed[0].state == "updated"
     assert saved["pulled_at"] == changed[0].pulled_at != "2026-01-01T00:00:00Z"
-    assert saved["source_sha256"] == hashlib.sha256(b"v2").hexdigest()
+    assert saved["observed_sha256"] == hashlib.sha256(b"v2").hexdigest()
 
 
 def test_sync_fetcher_error_marks_framework_error(tmp_path: Path) -> None:

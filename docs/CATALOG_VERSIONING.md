@@ -16,14 +16,15 @@ shape of the active set.
 
 Each framework already declares `version`, `effective_date`, `superseded_by`,
 plus provenance (`official_source_url`, `source_sha256`, `pulled_at`,
-`sync_cadence_days`). The sync job re-fetches the official source, recomputes
-the sha256, and — only when the body changes — updates `source_sha256` and
-`pulled_at` (so `pulled_at` is when the current content was first seen, and an
-unchanged source leaves the registry untouched) and appends a row to
-`frameworks/history.jsonl` so the history of _what the upstream said when_
-survives even before a human assigns a new version label. The file does not
-exist until the first upstream change is detected; the sync job creates it on
-that first append.
+`sync_cadence_days`). The sync job re-fetches publisher pages and records their
+body hashes in `frameworks/source-observations.json`, with an append-only ledger
+in `frameworks/source-observation-history.jsonl`. These are fetched-page
+observations, not reviewed normative sources. They never replace the registry's
+`source_sha256` or `pulled_at`, approve mappings, or refresh the catalog lock.
+The first observation of a URL is recorded even when its bytes match a reviewed
+source pin. Re-fetching identical bytes at the same URL leaves both files
+unchanged; fetch errors preserve the previous observation and are reported.
+A human source/pack review is still required before changing reviewed pins.
 
 ### Controls (`controls/catalog.json` + `controls/history.jsonl`)
 
