@@ -5,6 +5,8 @@ Python package, Helm chart, and bundled web console.
 
 ## 0.3.27 - 2026-12-01
 
+- Keep scheduled publisher-page observations separate from reviewed framework source pins, preserving pack provenance, catalog bundle digests and reviewed-coverage results.
+
 - Add first-admin bootstrap through a private, expiring key and preserve graph and evidence return paths through OIDC sign-in.
 - Improve graph reading flow, CCF family labels, and navigation from recorded evidence bindings through safeguards to framework requirements.
 - Update the locked ESLint process-spawning dependency to cross-spawn 7.1.2 and add Windows argument-handling regressions.

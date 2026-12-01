@@ -49,7 +49,7 @@ jobs:
       - name: Detect drift
         id: drift
         run: |
-          if git diff --quiet -- frameworks/registry.json; then
+          if [ -z "$(git status --porcelain -- frameworks/source-observations.json frameworks/source-observation-history.jsonl)" ]; then
             echo "drift=false" >> "$GITHUB_OUTPUT"
           else
             echo "drift=true" >> "$GITHUB_OUTPUT"
@@ -58,8 +58,8 @@ jobs:
         if: steps.drift.outputs.drift == 'true'
         run: |
           {
-            echo "Automated framework sync detected drift in \`frameworks/registry.json\`."
-            echo "Reviewer should verify each updated \`source_sha256\` against the"
+            echo "Automated framework sync detected publisher-page observations in \`frameworks/source-observations.json\`."
+            echo "These observations do not change reviewed pack source pins or mapping approvals. Reviewer should verify each \`observed_sha256\` against the"
             echo "regulator's site before merging."
             echo
             cat sync-report.md
@@ -85,5 +85,5 @@ jobs:
           delete-branch: true
           # Keep the working files out of the commit.
           add-paths: |
-            frameworks/
-            controls/bundle.lock.json
+            frameworks/source-observations.json
+            frameworks/source-observation-history.jsonl

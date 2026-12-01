@@ -1,16 +1,10 @@
 """Re-fetch official framework sources, recompute sha256, record content drift.
 
-Runs as ``grc-lake frameworks sync`` (CLI) and on a cron via
-``.github/workflows/framework-sync.yml``. The job is intentionally append-only
-in spirit: it mutates ``frameworks/registry.json`` in place but only the
-``source_sha256`` + ``pulled_at`` fields, and only when the upstream body has
-changed (sha differs from what's in the registry). ``pulled_at`` is when the
-current ``source_sha256`` was recorded, so re-fetching identical content leaves
-the registry byte-identical and the scheduled job opens no drift PR.
-
-When run with ``--open-pr`` and inside GitHub Actions, the workflow that calls
-this CLI opens a pull request with the diff so a human reviewer ratifies the
-drift before merging.
+Runs as ``grc-lake frameworks sync`` and from the scheduled workflow.
+Fetched publisher-page digests are observations, not reviewed pack source pins.
+Only ``source-observations.json`` and its append-only history are updated;
+``registry.json`` and the catalog bundle remain unchanged. Re-fetching identical
+content at the same URL leaves the observation files byte-identical.
 
 Network access is opt-in (``--allow-network``). Offline runs only mark every
 framework as "skipped — network disabled" so unit tests don't make HTTP calls.
@@ -150,6 +144,7 @@ def sync_frameworks(
     fetcher: Any | None = None,
     history_path: str | Path | None = None,
     refresh_bundle_lock: bool = True,
+    observations_path: str | Path | None = None,
 ) -> list[SyncResult]:
     """Sync every framework in the registry. Returns one SyncResult per framework.
 
@@ -163,12 +158,26 @@ def sync_frameworks(
     if not isinstance(frameworks, list):
         raise ValueError("registry must contain a frameworks list")
 
+    # Retained for callers of the previous API; observations never re-lock catalogs.
+    del refresh_bundle_lock
+    observed_path = Path(observations_path) if observations_path else path.parent / "source-observations.json"
+    observed_payload = (
+        json.loads(observed_path.read_text(encoding="utf-8"))
+        if observed_path.exists()
+        else {"schema_version": 1, "sources": {}}
+    )
+    observations = observed_payload.get("sources")
+    if not isinstance(observations, dict):
+        raise ValueError("source observations must contain a sources object")
     results: list[SyncResult] = []
     dirty = False
     for framework in frameworks:
         framework_id = str(framework.get("framework_id") or "")
         url = str(framework.get("official_source_url") or "")
-        old_sha = framework.get("source_sha256")
+        observed = observations.get(framework_id, {})
+        if observed.get("official_source_url") != url:
+            observed = {}
+        old_sha = observed.get("observed_sha256")
         if not framework_id or not url:
             results.append(
                 SyncResult(
@@ -176,7 +185,7 @@ def sync_frameworks(
                     state="error",
                     old_sha=old_sha,
                     new_sha=None,
-                    pulled_at=framework.get("pulled_at"),
+                    pulled_at=observed.get("pulled_at"),
                     reason="registry entry missing framework_id or official_source_url",
                 )
             )
@@ -188,7 +197,7 @@ def sync_frameworks(
                     state="skipped",
                     old_sha=old_sha,
                     new_sha=None,
-                    pulled_at=framework.get("pulled_at"),
+                    pulled_at=observed.get("pulled_at"),
                     reason="network disabled (--allow-network not set)",
                 )
             )
@@ -204,7 +213,7 @@ def sync_frameworks(
                     state="error",
                     old_sha=old_sha,
                     new_sha=None,
-                    pulled_at=framework.get("pulled_at"),
+                    pulled_at=observed.get("pulled_at"),
                     reason=f"fetch failed: {exc.__class__.__name__}: {exc}",
                     transient=is_transient_fetch_error(exc),
                 )
@@ -212,23 +221,26 @@ def sync_frameworks(
             continue
         new_sha = hashlib.sha256(body).hexdigest()
         state = "unchanged" if new_sha == old_sha else "updated"
-        pulled_at = framework.get("pulled_at")
+        pulled_at = observed.get("pulled_at")
         if state == "updated":
             dirty = True
             pulled_at = utc_now_iso_z()
-            framework["pulled_at"] = pulled_at
-            framework["source_sha256"] = new_sha
+            observations[framework_id] = {
+                "official_source_url": url,
+                "observed_sha256": new_sha,
+                "pulled_at": pulled_at,
+            }
             # Append-only record of the source drift so the history of *what the
             # upstream said when* survives even before a human assigns a new
             # version label in the registry. History sits next to the registry
             # being synced so a tmp registry never writes to the repo's ledger.
             append_jsonl(
-                Path(history_path) if history_path else path.parent / "history.jsonl",
+                Path(history_path) if history_path else path.parent / "source-observation-history.jsonl",
                 {
                     "framework_id": framework_id,
                     "version": framework.get("version"),
-                    "old_source_sha256": old_sha,
-                    "new_source_sha256": new_sha,
+                    "old_observed_sha256": old_sha,
+                    "new_observed_sha256": new_sha,
                     "official_source_url": url,
                     "pulled_at": pulled_at,
                 },
@@ -244,21 +256,8 @@ def sync_frameworks(
             )
         )
 
-    # Only a content change rewrites the registry. The scheduled job treats any
-    # registry diff as drift, so an identical re-fetch must leave it untouched.
     if dirty:
-        write_text(path, json.dumps(payload, indent=2, sort_keys=False) + "\n")
-    # Re-lock the catalog bundle so source drift is reflected in the audit pin.
-    # Only for the real default registry — the bundle spans repo-global controls
-    # + crosswalk, so re-locking on a caller-supplied (e.g. tmp) registry would
-    # mix paths and clobber the committed lockfile.
-    if dirty and refresh_bundle_lock and registry_path is None:
-        try:
-            from security_lakehouse.catalog_versions import write_bundle_lock
-
-            write_bundle_lock()
-        except (OSError, ValueError) as exc:
-            print(f"warning: catalog bundle lock was not refreshed: {exc}", file=sys.stderr)
+        write_text(observed_path, json.dumps(observed_payload, indent=2, ensure_ascii=False) + "\n")
     return results
 
 
@@ -269,13 +268,18 @@ def format_sync_report(payload: Mapping[str, Any]) -> str:
     order = ("updated", "unchanged", "skipped", "error")
     parts = [f"{counts[state]} {state}" for state in order if counts[state]]
     parts += [f"{n} {state}" for state, n in sorted(counts.items()) if state not in order]
-    lines = [f"**Framework sync:** {', '.join(parts) or 'no frameworks'}", ""]
+    lines = [
+        f"**Framework sync:** {', '.join(parts) or 'no frameworks'}",
+        "",
+        "Fetched-page observations only; reviewed source pins and mapping approvals are unchanged.",
+        "",
+    ]
     errors = [row for row in rows if row.get("state") == "error"]
     if not errors:
         lines.append("No source errors.")
         return "\n".join(lines) + "\n"
     lines += [
-        "These sources could not be fetched; their registry entries were left unchanged:",
+        "These sources could not be fetched; their prior observations and reviewed registry entries were left unchanged:",
         "",
         "| Framework | Reason |",
         "| --- | --- |",

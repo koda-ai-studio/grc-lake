@@ -131,7 +131,10 @@ def test_one_failing_source_does_not_abort_the_others(tmp_path: Path) -> None:
     assert results["truncated"].state == "error"
     assert results["bad-url"].state == "error"
     saved = {f["framework_id"]: f for f in json.loads(path.read_text(encoding="utf-8"))["frameworks"]}
-    assert saved["good"]["source_sha256"]
+    assert saved["good"]["source_sha256"] is None
+    observed = json.loads((tmp_path / "source-observations.json").read_text())["sources"]
+    assert observed["good"]["observed_sha256"]
+    assert "blocked" not in observed
     assert saved["blocked"]["source_sha256"] is None
 
 
@@ -306,19 +309,99 @@ def test_sync_cli_reports_transient_flag(
     assert row["transient"] is True
 
 
-def test_registry_rewrite_is_atomic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A concurrent reader must never see a truncated registry; the rewrite
+def test_observation_rewrite_is_atomic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A concurrent reader must never see truncated observations; the rewrite
     goes through the shared atomic writer, not Path.write_text."""
     path = _registry(tmp_path, "soc2")
     original = Path.write_text
 
     def guarded(self: Path, *args: Any, **kwargs: Any) -> int:
-        assert self.resolve() != path.resolve(), "registry written in place with write_text"
+        assert self.resolve() != (tmp_path / "source-observations.json").resolve(), (
+            "observations written in place with write_text"
+        )
         return original(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "write_text", guarded)
     (result,) = sync_frameworks(path, fetcher=lambda _url: b"fresh-source", refresh_bundle_lock=False)
     assert result.state == "updated"
     registry = json.loads(path.read_text(encoding="utf-8"))
-    assert registry["frameworks"][0]["source_sha256"]
+    assert registry["frameworks"][0]["source_sha256"] is None
+    assert json.loads((tmp_path / "source-observations.json").read_text())["sources"]["soc2"]["observed_sha256"]
     assert not list(tmp_path.glob("registry.json.*.tmp"))
+
+
+def test_sync_observes_pages_without_changing_reviewed_catalog_or_coverage(tmp_path: Path) -> None:
+    from security_lakehouse.catalog_versions import compute_bundle
+    from security_lakehouse.framework_coverage import build_framework_coverage
+
+    path = tmp_path / "registry.json"
+    source = Path(__file__).resolve().parents[1] / "frameworks/registry.json"
+    path.write_bytes(source.read_bytes())
+    before = path.read_bytes()
+    bundle = compute_bundle(registry_path=path)
+    coverage = build_framework_coverage(registry_path=path)
+    results = sync_frameworks(path, fetcher=lambda _url: b"changed publisher landing page")
+    assert any(row.state == "updated" for row in results)
+    assert path.read_bytes() == before
+    assert compute_bundle(registry_path=path) == bundle
+    assert build_framework_coverage(registry_path=path) == coverage
+    observations = tmp_path / "source-observations.json"
+    assert observations.exists()
+    saved = observations.read_bytes()
+    repeated = sync_frameworks(path, fetcher=lambda _url: b"changed publisher landing page")
+    assert all(row.state == "unchanged" for row in repeated)
+    assert observations.read_bytes() == saved
+
+
+def test_failed_fetch_preserves_prior_observation_and_history(tmp_path: Path) -> None:
+    path = _registry(tmp_path, "soc2")
+    first = sync_frameworks(path, fetcher=lambda _url: b"first page")[0]
+    files = {p: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+
+    def blocked(_url: str) -> bytes:
+        raise _http_error(403)
+
+    result = sync_frameworks(path, fetcher=blocked)[0]
+    assert result.state == "error" and result.transient
+    assert result.old_sha == first.new_sha
+    assert result.pulled_at == first.pulled_at
+    assert all(p.read_bytes() == content for p, content in files.items())
+
+
+def test_new_url_records_new_observation_even_with_identical_bytes(tmp_path: Path) -> None:
+    path = _registry(tmp_path, "soc2")
+    sync_frameworks(path, fetcher=lambda _url: b"page")
+    payload = json.loads(path.read_text())
+    payload["frameworks"][0]["official_source_url"] = "https://example.gov/new"
+    path.write_text(json.dumps(payload))
+    result = sync_frameworks(path, fetcher=lambda _url: b"page")[0]
+    assert result.state == "updated" and result.old_sha is None
+    observed = json.loads((tmp_path / "source-observations.json").read_text())["sources"]["soc2"]
+    assert observed["official_source_url"] == "https://example.gov/new"
+
+
+def test_workflow_detects_first_observation_without_catalog_changes(tmp_path: Path) -> None:
+    import os
+    import subprocess
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/framework-sync.yml").read_text())
+    steps = workflow["jobs"]["sync"]["steps"]
+    drift = next(step["run"] for step in steps if step.get("id") == "drift")
+    subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True)
+    output = tmp_path / "output"
+    env = {**os.environ, "GITHUB_OUTPUT": str(output)}
+    subprocess.run(["bash", "-c", drift], cwd=tmp_path, env=env, check=True)
+    assert output.read_text().strip() == "drift=false"
+    (tmp_path / "frameworks").mkdir()
+    (tmp_path / "frameworks/source-observations.json").write_text("{}\n")
+    output.write_text("")
+    subprocess.run(["bash", "-c", drift], cwd=tmp_path, env=env, check=True)
+    assert output.read_text().strip() == "drift=true"
+    publish = next(step for step in steps if step.get("name") == "Open PR with drift")
+    assert set(publish["with"]["add-paths"].split()) == {
+        "frameworks/source-observations.json",
+        "frameworks/source-observation-history.jsonl",
+    }
