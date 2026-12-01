@@ -71,7 +71,7 @@ cd grc-lake && uv sync --frozen --extra dev --extra server && make demo-local
 [readiness action](docs/CI_GATE.md#readiness-summary-action):
 
 ```yaml
-- uses: koda-ai-studio/grc-lake@v0.3.26
+- uses: koda-ai-studio/grc-lake@v0.3.27
   with:
     grc-lake-url: ${{ secrets.GRC_LAKE_URL }}
     api-token: ${{ secrets.GRC_LAKE_API_TOKEN }}

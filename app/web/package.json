@@ -1,7 +1,7 @@
 {
   "name": "grc-lake-console",
   "private": true,
-  "version": "0.3.26",
+  "version": "0.3.27",
   "description": "GRC Lake Console — open-source, headless-first trust operations served by the grc-lake Python package.",
   "engines": {
     "node": ">=22"
@@ -20,7 +20,7 @@
     "demo-screenshots": "node scripts/capture_demo_screenshots.mjs",
     "og:png": "node scripts/render_og_png.mjs",
     "test:e2e": "playwright test",
-    "test:dependencies": "node --test scripts/test_braces_security.mjs scripts/test_minimatch_security.mjs scripts/test_sidebar_state.mjs",
+    "test:dependencies": "node --test scripts/test_cross_spawn_security.mjs scripts/test_braces_security.mjs scripts/test_minimatch_security.mjs scripts/test_sidebar_state.mjs",
     "test:sidebar": "node --test scripts/test_sidebar_state.mjs"
   },
   "dependencies": {

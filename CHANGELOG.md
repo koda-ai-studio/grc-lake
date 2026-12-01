@@ -3,7 +3,13 @@
 All notable GRC Lake changes are summarized here. Versions follow semver for the
 Python package, Helm chart, and bundled web console.
 
-## Unreleased
+## 0.3.27 - 2026-12-01
+
+- Add first-admin bootstrap through a private, expiring key and preserve graph and evidence return paths through OIDC sign-in.
+- Improve graph reading flow, CCF family labels, and navigation from recorded evidence bindings through safeguards to framework requirements.
+- Update the locked ESLint process-spawning dependency to cross-spawn 7.1.2 and add Windows argument-handling regressions.
+- Refresh locked console dependencies, commit-pinned GitHub Actions, uv 0.13.10, and pinned runtime libraries; retain image vulnerability, authentication, tenant-isolation, and provenance gates.
+- New connectors remain Preview and are validated with synthetic fixtures; this release adds no live-provider qualification, mapping approval, certification, or production-capacity claim.
 
 - Explain excluded safeguard bindings in graph inspection with recorded and accepted asset types, including conflicting asset classifications.
 - Keep POC source setup incomplete after partial, empty, failed or stale syncs, with actionable next steps and explicit synthetic-evidence disclosure.
