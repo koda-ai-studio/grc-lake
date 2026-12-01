@@ -35,6 +35,31 @@ Listing the root [GRC Lake Readiness action](CI_GATE.md#readiness-summary-action
 GitHub Marketplace is a manual maintainer step after a release tag is published; the
 release workflow does not publish it.
 
+## 0.3.27 candidate
+
+Prepared on 2026-12-01 from merged source through #1263. This candidate includes
+first-admin bootstrap, OIDC return paths, graph evidence and framework navigation,
+collection-aware POC readiness, nine Preview connectors, and dependency/runtime
+refreshes. The ESLint process-spawning dependency is locked to cross-spawn 7.1.2;
+its two Windows parsing regressions failed before the update and passed after it.
+All new connectors retain synthetic Preview qualification. No mapping approval,
+live-provider qualification, certification, or capacity expansion is claimed.
+
+A bounded in-place upgrade from the published 0.3.26 wheel to the candidate wheel
+preserved 37 synthetic evidence records and their evidence-set hash, 17 historical
+files byte-for-byte, and the snapshot chain. Replay retained the same evidence
+hash. An existing API key and signed session cookie still authenticated after the
+upgrade. Isolated core and server/MCP wheel smoke checks passed, including bundled
+console and catalog loading. These checks do not qualify a production migration,
+external identity provider, or live customer deployment.
+
+The release version/changelog/provenance/image contracts passed 33 tests; auth,
+OIDC, POC readiness, graph, and mapping-receipt checks passed 53 tests. Console
+dependency checks passed 43 tests. Final branch CI, release dry-run, independent
+human approval, and publication verification are recorded on the release PR.
+Until publication is verified, the published install guides and receipts above
+continue to identify 0.3.26.
+
 ## 0.3.26 release
 
 0.3.26 is published; see the [publication receipt](#verified-0326-publication).
