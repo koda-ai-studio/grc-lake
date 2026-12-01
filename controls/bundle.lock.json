@@ -5,7 +5,7 @@
   "control_count": 2284,
   "crosswalk_count": 2284,
   "components": {
-    "frameworks": "092dd43d622d05a126e284ece7e91fbf36fb42df331b4366179c0b6617a7056e",
+    "frameworks": "8c9bcdd38697da1f5f0358586454e1347da48af4043c975d19696f73c99fe769",
     "controls": "155e570cffca31a963c8253e39f3bae856df17734e1019557bf57b3143b32900",
     "crosswalk": "4830ce108b1429945999795f87ce90ed9b4c9073a780e45c026f311309d3f06b",
     "safeguards": "c8b8f91f6c8bb2e5054df5886be73e79381d1acbd7cdd3a4caa016d5111fec59"
@@ -16,14 +16,14 @@
       "version": "v8.1",
       "effective_date": "2024-06-25",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "58b289b35b9a11c84c08294c70f426915e8c2554b57d5a9ebca7b50d4534d5d6"
     },
     {
       "framework_id": "cis_aws",
       "version": "v3.0.0",
       "effective_date": "2024-01-31",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "3223a16360dd6c41750c560feeb97dfcc0ce0c3c654e902bd1ae6096c404bd57"
     },
     {
       "framework_id": "cmmc-2-level2",
@@ -37,14 +37,14 @@
       "version": "Regulation (EU) 2022/2554",
       "effective_date": "2025-01-17",
       "superseded_by": null,
-      "source_sha256": "85307f9e2a0409826dd0f54489645935816d16e929f0db4db3ef15badd11d38c"
+      "source_sha256": "6b9c53c0a2ed08e173312fd3f9e386976e7aee887e8a4d8416afab0c50671ab9"
     },
     {
       "framework_id": "eu-ai-act-2024-1689",
       "version": "Regulation (EU) 2024/1689",
       "effective_date": "2024-08-01",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "c6b8e2a19bf571a2661b89806f7d87cd502252188f0a245c5a67af5f39a79fa5"
     },
     {
       "framework_id": "fedramp-ksi-2026",
@@ -58,14 +58,14 @@
       "version": "FedRAMP Rev 5 / NIST SP 800-53B Moderate",
       "effective_date": "2023-05-30",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "ceaa2ad3544c0157477dc8d4abb63629559986602328b9629ea497ebd3ddfdf4"
     },
     {
       "framework_id": "gdpr-2016-679",
       "version": "Regulation (EU) 2016/679",
       "effective_date": "2018-05-25",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "2db076ced3fb6c97e7fcb476074fc854806bb586c838f0056317d4971b9d4e5b"
     },
     {
       "framework_id": "hipaa-security-rule",
@@ -121,63 +121,63 @@
       "version": "Directive (EU) 2022/2555",
       "effective_date": "2023-01-16",
       "superseded_by": null,
-      "source_sha256": "20d29e9c5300ae1095530996f04731311bf82bb7d4d6a7a0102cd0f075755cf3"
+      "source_sha256": "45086c8f18fe71bc5b86297780f1c4cbb5a4dc3b9191d8605ef38b71da0953fb"
     },
     {
       "framework_id": "nist-800-171-rev3",
       "version": "Revision 3",
       "effective_date": "2024-05-14",
       "superseded_by": null,
-      "source_sha256": "21b6f3b118b6e5b305aaed3a0e4b70fa5d1d9aa388a0b92e7d6ddfed69e93ac3"
+      "source_sha256": "dc9411661f43244a8051b80defdbb9e25334b527ae8be4172e9582db1b45b118"
     },
     {
       "framework_id": "nist-800-53-rev5",
       "version": "Release 5.2.0",
       "effective_date": "2025-08-27",
       "superseded_by": null,
-      "source_sha256": "01f37cf90ea99d92242c936cbfbdebcc338eef1f71454e2acac36cc56e9bc062"
+      "source_sha256": "860318fa71407d342c97130bb6e587580046cdb46dccc72385f119e53d04efb9"
     },
     {
       "framework_id": "nist-ai-rmf",
       "version": "AI RMF 1.0, NIST AI 100-1",
       "effective_date": "2023-01-26",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "afa674235ee24c32696227e9f08be73c7040a918144250ac5084c71340649631"
     },
     {
       "framework_id": "nist-csf-2.0",
       "version": "CSF 2.0",
       "effective_date": "2024-02-26",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "bdcbc632f1f60e071db4af264d35e910c8b77720fd10b5ed7197b8d6518f4b6b"
     },
     {
       "framework_id": "nist-rmf-800-37r2",
       "version": "Revision 2",
       "effective_date": "2018-12-20",
       "superseded_by": null,
-      "source_sha256": "4f75e1136bb905a654f1bcd9eefefb4108f47597276ee5eec0688f6d96f6a01d"
+      "source_sha256": "dc092bc39daabf68b05ee868092e4fc222eb4fd45c2369224ea249a777f754e3"
     },
     {
       "framework_id": "pci-dss-v4",
       "version": "v4.0.1",
       "effective_date": "2024-06-11",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "28aee93d94c937255c4bd730a12c2cd579b2365f542d9cedea5001be1498fe46"
     },
     {
       "framework_id": "soc1",
       "version": "SSAE 18 (AT-C 320)",
       "effective_date": "2022-12-15",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "65c58ac8c07298ab4b237e2dfe6ff06359bbb691b86fb8813624bbf8c3100008"
     },
     {
       "framework_id": "soc2",
       "version": "2017 TSC with revised points of focus 2022",
       "effective_date": "2022-12-15",
       "superseded_by": null,
-      "source_sha256": null
+      "source_sha256": "231e8efa54ba7334acd2e9eeb631f2fbca1780f67298dc9501d93053bc28b565"
     }
   ],
   "control_versions": [
@@ -16170,5 +16170,5 @@
       "lifecycle_status": "active"
     }
   ],
-  "bundle_sha256": "037fd5809959a55d284873e3ee3f0d562e582b474ac55711fcdf1e99ed753816"
+  "bundle_sha256": "980eb348602d755a72e0e6eb2e49b5b32660f8ac944330cb13e9ca81cd183897"
 }
