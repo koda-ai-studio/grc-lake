@@ -17,9 +17,21 @@ test("lockfile contains only patched upstream minimatch engines", () => {
   assert.ok(engines.length > 0);
   for (const [path, pkg] of engines) {
     const [major, minor, patch] = pkg.version.split(".").map(Number);
-    assert.ok(major > 11 || (major === 11 && (minor > 0 || patch >= 1)), `${path}: ${pkg.version}`);
+    assert.ok(major > 11 || (major === 11 && (minor > 0 || patch >= 8)), `${path}: ${pkg.version}`);
   }
 });
+
+const legacyDependency = createRequire(require.resolve("minimatch")).resolve("minimatch-core");
+for (const engine of [dependency, legacyDependency]) {
+  test(`${engine} escapes leading negation and comment markers literally`, () => {
+    const { minimatch, escape } = require(engine);
+    for (const literal of ["!secret.txt", "#notes.md"]) {
+      const pattern = escape(literal);
+      assert.equal(minimatch(literal, pattern), true);
+      assert.equal(minimatch("unrelated.txt", pattern), false);
+    }
+  });
+}
 
 const nextRequire = createRequire(require.resolve("eslint-config-next"));
 test("import rule keeps enforcing forbidden internal module patterns", () => {
@@ -52,9 +64,9 @@ for (const consumer of ["eslint", "@eslint/config-array", "@eslint/eslintrc",
     assert.equal(new match.Minimatch("src/**/*.ts").match("src/a/example.ts"), true);
     assert.deepEqual(match.match(["a.ts", "b.js"], "*.ts"), ["a.ts"]);
     assert.equal(match.defaults({ nocase: true })("A.TS", "*.ts"), true);
-    assert.ok(new match.Minimatch("**/../a/b/".repeat(8) + "z", {
+    assert.throws(() => new match.Minimatch("**/../a/b/".repeat(8) + "z", {
       optimizationLevel: 2, braceExpandMax: 32,
-    }).globParts.length <= 32);
+    }), { name: "RangeError", message: /too many patterns/ });
   });
 }
 
@@ -63,9 +75,8 @@ test("TypeScript tooling bounds globstar parent expansion", () => {
     const assert = require('node:assert/strict');
     const { Minimatch } = require(${JSON.stringify(dependency)});
     const pattern = '**/../a/b/'.repeat(8) + 'z';
-    const matcher = new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 32 });
-    assert.ok(matcher.globParts.length <= 32,
-      'expansion exceeded the requested bound: ' + matcher.globParts.length);
+    assert.throws(() => new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 32 }),
+      { name: 'RangeError', message: /too many patterns/ });
   `], { timeout: 5000, encoding: "utf8" });
   assert.equal(child.error, undefined, child.error?.message);
   assert.equal(child.status, 0, child.stderr);
