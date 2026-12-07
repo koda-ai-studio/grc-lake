@@ -135,7 +135,15 @@ def test_runtime_glibc_includes_vendor_security_fix(name):
     lock = Path(build_runtime_root.__file__).with_name("runtime-packages.txt")
     packages = dict(line.split("=", 1) for line in lock.read_text().splitlines())
     version, revision = packages[name].rsplit("-r", 1)
-    assert (tuple(map(int, version.split("."))), int(revision)) >= ((2, 44), 25)
+    assert (tuple(map(int, version.split("."))), int(revision)) >= ((2, 44), 30)
+
+
+@pytest.mark.parametrize("name", ["openssl-4.0-libcrypto", "openssl-4.0-libssl"])
+def test_runtime_openssl_includes_december_vendor_security_fixes(name):
+    lock = Path(build_runtime_root.__file__).with_name("runtime-packages.txt")
+    packages = dict(line.split("=", 1) for line in lock.read_text().splitlines())
+    version, revision = packages[name].rsplit("-r", 1)
+    assert (tuple(map(int, version.split("."))), int(revision)) >= ((4, 0, 4), 0)
 
 
 def test_builder_libcrypt_matches_pinned_runtime_glibc():
