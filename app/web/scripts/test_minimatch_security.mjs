@@ -17,12 +17,19 @@ test("lockfile contains only patched upstream minimatch engines", () => {
   assert.ok(engines.length > 0);
   for (const [path, pkg] of engines) {
     const [major, minor, patch] = pkg.version.split(".").map(Number);
-    assert.ok(major > 11 || (major === 11 && (minor > 0 || patch >= 8)), `${path}: ${pkg.version}`);
+    assert.ok(major > 11 || (major === 11 && (minor > 0 || patch >= 10)), `${path}: ${pkg.version}`);
   }
 });
 
 const legacyDependency = createRequire(require.resolve("minimatch")).resolve("minimatch-core");
 for (const engine of [dependency, legacyDependency]) {
+  test(`${engine} keeps default matching isolated from prototype options`, () => {
+    const { minimatch } = require(engine);
+    const options = JSON.parse('{"__proto__":{"nocase":true}}');
+    minimatch("CACHE-ISOLATION.TXT", "cache-isolation.txt", options);
+    assert.equal(minimatch("CACHE-ISOLATION.TXT", "cache-isolation.txt"), false);
+  });
+
   test(`${engine} escapes leading negation and comment markers literally`, () => {
     const { minimatch, escape } = require(engine);
     for (const literal of ["!secret.txt", "#notes.md"]) {
