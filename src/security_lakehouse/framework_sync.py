@@ -27,9 +27,11 @@ import urllib.request
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from importlib import metadata
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from security_lakehouse import netguard
 from security_lakehouse.catalog import DEFAULT_FRAMEWORK_REGISTRY
@@ -80,8 +82,58 @@ class SyncResult:
     transient: bool = False
 
 
+class _ChallengePageError(ValueError):
+    """The publisher returned a bot challenge instead of source content."""
+
+
+class _ChallengeHTML(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.in_script = False
+        self.challenge = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "script":
+            return
+        self.in_script = True
+        src = dict(attrs).get("src") or ""
+        parsed = urlsplit(src)
+        host = (parsed.hostname or "").lower()
+        path = parsed.path.lower()
+        if (host.endswith(".awswaf.com") and path.endswith(("/challenge.js", "/captcha.js"))) or (
+            path.startswith("/cdn-cgi/challenge-platform/") and "/orchestrate/" in path
+        ):
+            self.challenge = True
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "script":
+            self.in_script = False
+
+    def handle_data(self, data: str) -> None:
+        if self.in_script and ("window._cf_chl_opt" in data or ("gokuProps" in data and "AwsWafIntegration" in data)):
+            self.challenge = True
+
+
+def _reject_challenge_page(body: bytes, headers: Any = None) -> None:
+    if headers is not None and (
+        str(headers.get("cf-mitigated", "")).lower() == "challenge"
+        or str(headers.get("x-amzn-waf-action", "")).lower() in {"challenge", "captcha"}
+    ):
+        raise _ChallengePageError("publisher returned a challenge page; source content unavailable")
+    # Inspect markup, not marker strings quoted in JSON or embedded in a PDF.
+    if not body.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):
+        return
+    parser = _ChallengeHTML()
+    parser.feed(body.decode("utf-8", errors="replace"))
+    parser.close()
+    if parser.challenge:
+        raise _ChallengePageError("publisher returned a challenge page; source content unavailable")
+
+
 def is_transient_fetch_error(exc: BaseException) -> bool:
     """Whether a fetch failure is the upstream being unavailable rather than a broken source entry."""
+    if isinstance(exc, _ChallengePageError):
+        return True
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code in (403, 429) or exc.code >= 500
     if isinstance(exc, urllib.error.URLError):
@@ -127,10 +179,14 @@ def _fetch(
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             with (opener or _open_framework_source)(request, timeout=timeout) as response:
-                return read_bytes(response, limit=MAX_SOURCE_BYTES)
+                body = read_bytes(response, limit=MAX_SOURCE_BYTES)
+                _reject_challenge_page(body, getattr(response, "headers", None))
+                return body
         except ResponseLimitError as exc:
             raise ValueError("framework source byte limit exceeded") from exc
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                _reject_challenge_page(b"", exc.headers)
             if attempt == MAX_ATTEMPTS or not _is_retryable(exc):
                 raise
             sleep(_retry_delay(attempt, exc))
@@ -204,6 +260,8 @@ def sync_frameworks(
             continue
         try:
             body = (fetcher or _fetch)(url)
+            if fetcher is not None:
+                _reject_challenge_page(body)
         except FETCH_ERRORS as exc:
             # One regulator being down or blocking us must not cost the other
             # frameworks their refresh; the error is reported per framework.
