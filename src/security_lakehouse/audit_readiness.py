@@ -295,6 +295,15 @@ def build_audit_readiness(
         gaps.append(
             {"id": "connectors", "label": "Connect at least one evidence source", "href": "/console/connectors"}
         )
+    for field, action in (
+        ("failed_connectors", "source(s) failed collection; review errors and retry"),
+        ("partial_connectors", "source(s) have partial collection; resolve collection gaps"),
+        ("never_synced_connectors", "enabled source(s) have never synced; collect evidence"),
+        ("silent_connectors", "source(s) lack a recent successful sync; check collection health"),
+    ):
+        count = int(summary.get(field) or 0)
+        if count > 0:
+            gaps.append({"id": field, "label": f"{count} {action}", "href": "/console/connectors"})
     if failing > 0:
         gaps.append(
             {"id": "failing_controls", "label": f"{failing} control test(s) failing", "href": "/console/controls"}
