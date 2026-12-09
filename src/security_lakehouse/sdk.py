@@ -21,6 +21,7 @@ security_lakehouse.sdk`` never hard-requires it -- only constructing a
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from security_lakehouse.jsontypes import JsonObject
@@ -81,6 +82,41 @@ def _params(
 
 
 _EXPORT_MEDIA_TYPES = {"csv": "text/csv", "jsonl": "application/x-ndjson"}
+
+
+@dataclass(frozen=True)
+class FindingExportResult:
+    """Portable export text and the server's row-bound receipt, not compliance proof."""
+
+    text: str
+    schema_version: str
+    limit: int
+    total_count: int
+    truncated: bool
+
+
+def _finding_export_result(response: httpx.Response, *, require_complete: bool = False) -> FindingExportResult:
+    if not response.is_success:
+        _parse_envelope(response)
+    headers = response.headers
+    schema = headers.get("X-Export-Schema-Version")
+    truncated = headers.get("X-Export-Truncated")
+    try:
+        limit = int(headers["X-Export-Limit"])
+        total = int(headers["X-Export-Total-Count"])
+    except (KeyError, ValueError) as exc:
+        raise ValueError("finding export has missing or invalid completeness metadata") from exc
+    if (
+        schema != "grc-lake.findings.v1"
+        or not 1 <= limit <= 10_000
+        or total < 0
+        or truncated not in {"true", "false"}
+        or (truncated == "true") != (total > limit)
+    ):
+        raise ValueError("finding export has inconsistent or unsupported completeness metadata")
+    if require_complete and truncated == "true":
+        raise ValueError("finding export is truncated; use paged violations or increase the export limit")
+    return FindingExportResult(response.text, schema, limit, total, truncated == "true")
 
 
 def _parse_envelope(response: httpx.Response) -> Any:
@@ -252,13 +288,17 @@ class GrcLakeClient:
         """List open posture violations."""
         return self._get("/api/v1/violations", params=_params(limit=limit, offset=offset, sort=sort, filter=filter))
 
-    def export_findings(self, *, format: str = "jsonl", limit: int | None = None) -> str:
+    def export_findings(
+        self, *, format: str = "jsonl", limit: int | None = None, require_complete: bool = False
+    ) -> str:
         """Download open findings as portable ``grc-lake.findings.v1`` text.
 
         ``format`` is ``"jsonl"`` (one object per line) or ``"csv"`` (RFC 4180
         with a header row). ``limit`` bounds the rows (server default 1000,
         maximum 10000); the server's ``X-Export-Truncated`` header reports
-        whether more findings exist. See ``docs/FINDING_EXPORTS.md``.
+        whether more findings exist. Set ``require_complete=True`` to reject
+        truncated exports or missing/inconsistent receipt headers. Use
+        ``export_findings_result`` to retain metadata. See ``docs/FINDING_EXPORTS.md``.
         """
         response = self._client.get(
             "/api/v1/findings/export",
@@ -267,7 +307,24 @@ class GrcLakeClient:
         )
         if not response.is_success:
             _parse_envelope(response)
+        if require_complete:
+            return _finding_export_result(response, require_complete=True).text
         return response.text
+
+    def export_findings_result(
+        self, *, format: str = "jsonl", limit: int | None = None, require_complete: bool = False
+    ) -> FindingExportResult:
+        """Download text with validated completeness metadata in one request.
+
+        Missing or inconsistent receipt headers raise ValueError. With
+        require_complete=True, truncated exports also raise ValueError.
+        """
+        response = self._client.get(
+            "/api/v1/findings/export",
+            params=_params(limit=limit, format=format),
+            headers={"accept": _EXPORT_MEDIA_TYPES.get(format, "*/*")},
+        )
+        return _finding_export_result(response, require_complete=require_complete)
 
     def list_snapshots(
         self,
@@ -494,7 +551,9 @@ class AsyncGrcLakeClient:
             "/api/v1/violations", params=_params(limit=limit, offset=offset, sort=sort, filter=filter)
         )
 
-    async def export_findings(self, *, format: str = "jsonl", limit: int | None = None) -> str:
+    async def export_findings(
+        self, *, format: str = "jsonl", limit: int | None = None, require_complete: bool = False
+    ) -> str:
         """Download open findings as portable ``grc-lake.findings.v1`` text (see the sync client)."""
         response = await self._client.get(
             "/api/v1/findings/export",
@@ -503,7 +562,24 @@ class AsyncGrcLakeClient:
         )
         if not response.is_success:
             _parse_envelope(response)
+        if require_complete:
+            return _finding_export_result(response, require_complete=True).text
         return response.text
+
+    async def export_findings_result(
+        self, *, format: str = "jsonl", limit: int | None = None, require_complete: bool = False
+    ) -> FindingExportResult:
+        """Download text with validated completeness metadata in one request.
+
+        Missing or inconsistent receipt headers raise ValueError. With
+        require_complete=True, truncated exports also raise ValueError.
+        """
+        response = await self._client.get(
+            "/api/v1/findings/export",
+            params=_params(limit=limit, format=format),
+            headers={"accept": _EXPORT_MEDIA_TYPES.get(format, "*/*")},
+        )
+        return _finding_export_result(response, require_complete=require_complete)
 
     async def list_snapshots(
         self,
@@ -577,3 +653,13 @@ class AsyncGrcLakeClient:
 TrustOpsClient = GrcLakeClient
 AsyncTrustOpsClient = AsyncGrcLakeClient
 TrustOpsError = GrcLakeError
+
+__all__ = [
+    "AsyncGrcLakeClient",
+    "AsyncTrustOpsClient",
+    "FindingExportResult",
+    "GrcLakeClient",
+    "GrcLakeError",
+    "TrustOpsClient",
+    "TrustOpsError",
+]
