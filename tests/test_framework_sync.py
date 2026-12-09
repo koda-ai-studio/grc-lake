@@ -405,3 +405,97 @@ def test_workflow_detects_first_observation_without_catalog_changes(tmp_path: Pa
         "frameworks/source-observations.json",
         "frameworks/source-observation-history.jsonl",
     }
+
+
+CHALLENGE_PAGES = [
+    b'<!DOCTYPE html><html><script src="https://example.token.awswaf.com/a/challenge.js"></script></html>',
+    b"<html><script>window.gokuProps = {}; AwsWafIntegration.getToken();</script></html>",
+    b'<html><script src="/cdn-cgi/challenge-platform/h/g/orchestrate/chl_page/v1"></script></html>',
+    b"<html><script>window._cf_chl_opt = {};</script></html>",
+]
+
+
+@pytest.mark.parametrize("body", CHALLENGE_PAGES)
+def test_fetch_rejects_challenge_html_without_retrying(body: bytes) -> None:
+    opener = _Opener([body])
+    with pytest.raises(ValueError, match="challenge page"):
+        framework_sync._fetch("https://example.gov/x", opener=opener)
+    assert len(opener.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "header,value",
+    [("cf-mitigated", "challenge"), ("x-amzn-waf-action", "challenge"), ("x-amzn-waf-action", "captcha")],
+)
+def test_fetch_rejects_challenge_response_headers(header: str, value: str) -> None:
+    response = io.BytesIO(b"opaque response")
+    response.headers = Message()
+    response.headers[header] = value
+    with pytest.raises(ValueError, match="challenge page"):
+        framework_sync._fetch("https://example.gov/x", opener=lambda *a, **kw: response)
+
+
+@pytest.mark.parametrize("body", CHALLENGE_PAGES)
+def test_challenge_preserves_observations_and_reports_partial_collection(tmp_path: Path, body: bytes) -> None:
+    path = _registry(tmp_path, "blocked", "good")
+    sync_frameworks(path, fetcher=lambda _url: b"prior source")
+    observations = tmp_path / "source-observations.json"
+    history = tmp_path / "source-observation-history.jsonl"
+    before = observations.read_bytes(), history.read_bytes(), path.read_bytes()
+    results = sync_frameworks(path, fetcher=lambda url: body if url.endswith("blocked") else b"prior source")
+    blocked, good = results
+    assert blocked.state == "error" and blocked.transient
+    assert blocked.new_sha is None
+    assert "challenge page" in blocked.reason
+    assert good.state == "unchanged"
+    assert (observations.read_bytes(), history.read_bytes(), path.read_bytes()) == before
+    from dataclasses import asdict
+
+    payload = {"results": [asdict(r) for r in results]}
+    assert "1 error" in format_sync_report(payload)
+    annotations, failed = framework_sync.report_annotations(payload)
+    assert len(annotations) == 1 and annotations[0].startswith("::warning") and not failed
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<html><title>Bot protection guidance</title><p>AwsWafIntegration and window._cf_chl_opt are examples.</p></html>",
+        b'<html><script src="https://example.com/analytics.js"></script><main>Official framework</main></html>',
+        b'<html><script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script><main>Framework</main></html>',
+        b"%PDF-1.7\nAwsWafIntegration window._cf_chl_opt",
+        b'{"description":"window._cf_chl_opt = {}; AwsWafIntegration"}',
+    ],
+)
+def test_fetch_keeps_legitimate_documents_byte_identical(body: bytes) -> None:
+    assert framework_sync._fetch("https://example.gov/x", opener=_Opener([body])) == body
+
+
+def test_network_sync_never_creates_an_observation_for_a_challenge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _registry(tmp_path, "blocked", "good")
+    before = path.read_bytes()
+
+    def opener(request: urllib.request.Request, **_kwargs: Any) -> io.BytesIO:
+        return io.BytesIO(CHALLENGE_PAGES[0] if request.full_url.endswith("blocked") else b"official source")
+
+    monkeypatch.setattr(framework_sync, "_open_framework_source", opener)
+    blocked, good = sync_frameworks(path, allow_network=True)
+    assert blocked.state == "error" and blocked.transient
+    assert good.state == "updated"
+    assert path.read_bytes() == before
+    assert set(json.loads((tmp_path / "source-observations.json").read_text())["sources"]) == {"good"}
+    history = [json.loads(line) for line in (tmp_path / "source-observation-history.jsonl").read_text().splitlines()]
+    assert [row["framework_id"] for row in history] == ["good"]
+
+
+@pytest.mark.parametrize(
+    "code,headers", [(405, {"x-amzn-waf-action": "captcha"}), (403, {"cf-mitigated": "challenge"})]
+)
+def test_http_error_challenges_are_transient_without_retry(code: int, headers: dict[str, str]) -> None:
+    opener = _Opener([_http_error(code, headers)])
+    with pytest.raises(ValueError, match="challenge page") as caught:
+        framework_sync._fetch("https://example.gov/x", opener=opener, sleep=lambda _s: None)
+    assert framework_sync.is_transient_fetch_error(caught.value)
+    assert len(opener.requests) == 1

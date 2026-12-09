@@ -26,6 +26,21 @@ source pin. Re-fetching identical bytes at the same URL leaves both files
 unchanged; fetch errors preserve the previous observation and are reported.
 A human source/pack review is still required before changing reviewed pins.
 
+Recognized AWS WAF and Cloudflare challenge responses are collection errors,
+including challenges returned with a successful HTTP status. The fetcher checks
+provider response headers and challenge-specific HTML scripts before hashing.
+It does not execute scripts or attempt to solve challenges. These errors are
+reported as transient publisher unavailability, with no immediate retry; other
+sources continue and existing observations and history remain unchanged.
+Ordinary Cloudflare background JavaScript detection is not a challenge page.
+Detection covers known markers, not every possible interstitial.
+
+See the [2026-12-08 source verification](qualification/framework-sources/2026-12-08.md)
+for a bounded recheck of the observations merged in #1270. A changed page hash
+does not establish a framework revision, and a blocked fetch does not verify an
+older hash. Historical response bodies were not retained, so those hashes cannot
+be retroactively classified from this recheck alone.
+
 ### Controls (`controls/catalog.json` + `controls/history.jsonl`)
 
 `controls/catalog.json` stays the **current** set — one row per `control_id`.

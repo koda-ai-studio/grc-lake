@@ -1,0 +1,252 @@
+{
+  "schema_version": 1,
+  "observations_commit": "1833287bec9d571d7d4c8f05e3b0b0bafd663334",
+  "method": "Bounded read-only fetch using framework_sync._fetch with challenge-page detection. SHA-256 over returned bytes; no content normalization. Comparison with committed source-observations.json. No catalog or observation files modified.",
+  "limitations": [
+    "A match verifies bytes fetched in this run, not framework mapping approval or content completeness.",
+    "Different bytes do not prove a framework revision: publisher HTML may vary by request, time, or location.",
+    "Blocked sources leave historical hashes unverified; original response bodies were not retained, so this run cannot establish whether historical hashes represent challenges.",
+    "Challenge detection covers known AWS WAF and Cloudflare markers, not every possible interstitial."
+  ],
+  "results": [
+    {
+      "framework_id": "soc2",
+      "official_source_url": "https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022",
+      "recorded_sha256": "c5135ab8c32045200ce8f5d88308d6c2ca4601d2f8ce54f254b6c91d03366077",
+      "recorded_at": "2026-12-07T19:31:23.701167Z",
+      "checked_at": "2026-12-08T16:20:41.010776+00:00",
+      "status": "different",
+      "fetched_sha256": "354fe60177d1502a0509db445738da305dcf4313a013d8d422f04ad5050709c9",
+      "bytes": 299263,
+      "page_title": "2017 Trust Services Criteria (With Revised Points of Focus \u2013 2022) | Resources | AICPA &amp; CIMA"
+    },
+    {
+      "framework_id": "nist-ai-rmf",
+      "official_source_url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-ai-rmf-10",
+      "recorded_sha256": "9bb5f6a157a54933e89248fc8d4d508ea3b1d88a213d0679cef764384d6d0386",
+      "recorded_at": "2026-12-07T19:31:24.347967Z",
+      "checked_at": "2026-12-08T16:20:41.011581+00:00",
+      "status": "different",
+      "fetched_sha256": "5c402bdf74b1bad96ad270d9676c1c31390e23b1ba957395252aff820435a2d7",
+      "bytes": 81545,
+      "page_title": "Artificial Intelligence Risk Management Framework (AI RMF 1.0) | NIST"
+    },
+    {
+      "framework_id": "iso-27001-2022",
+      "official_source_url": "https://www.iso.org/standard/27001",
+      "recorded_sha256": null,
+      "recorded_at": null,
+      "checked_at": "2026-12-08T16:20:41.011733+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "fedramp-moderate",
+      "official_source_url": "https://csrc.nist.gov/publications/detail/sp/800-53b/final",
+      "recorded_sha256": "05ce816615bd722a930b6118b3cb1ea98907a2eb87c566765688c8630af777a7",
+      "recorded_at": "2026-12-07T19:31:39.087510Z",
+      "checked_at": "2026-12-08T16:20:41.011916+00:00",
+      "status": "different",
+      "fetched_sha256": "618c7740827c9edb7a42e29381fcd19df085427bdffca32dbc9c8f7525fcf780",
+      "bytes": 46475,
+      "page_title": "SP 800-53B, Control Baselines for Information Systems and Organizations | CSRC"
+    },
+    {
+      "framework_id": "nist-800-53-rev5",
+      "official_source_url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+      "recorded_sha256": "e6010857e1988497ad0b2f782324e1c847bab63a7aaf18a1bb6cfd6ee0c667eb",
+      "recorded_at": "2026-12-07T19:31:39.663361Z",
+      "checked_at": "2026-12-08T16:20:41.168735+00:00",
+      "status": "different",
+      "fetched_sha256": "e81e592b6f8eaa00425267cc3f4689963a1eefc6f5759459ad7f0aad4c175b8b",
+      "bytes": 57474,
+      "page_title": "SP 800-53 Rev. 5, Security and Privacy Controls for Information Systems and Organizations | CSRC"
+    },
+    {
+      "framework_id": "nist-rmf-800-37r2",
+      "official_source_url": "https://csrc.nist.gov/pubs/sp/800/37/r2/final",
+      "recorded_sha256": "67aed60d2dd3eacdf7ef2a379db81ab4edefc94cad90404811ff15ed0bede203",
+      "recorded_at": "2026-12-07T19:31:39.898554Z",
+      "checked_at": "2026-12-08T16:20:41.299843+00:00",
+      "status": "different",
+      "fetched_sha256": "64aa077529f4590cf811d47f9eebd3d45e81d65bd8d6c48692527cce2925e534",
+      "bytes": 53685,
+      "page_title": "SP 800-37 Rev. 2, Risk Management Framework for Information Systems and Organizations: A System Life Cycle Approach for Security and Privacy | CSRC"
+    },
+    {
+      "framework_id": "hipaa-security-rule",
+      "official_source_url": "https://www.hhs.gov/hipaa/for-professionals/security/index.html",
+      "recorded_sha256": null,
+      "recorded_at": null,
+      "checked_at": "2026-12-08T16:20:41.350018+00:00",
+      "status": "error",
+      "reason": "HTTP Error 403: Forbidden"
+    },
+    {
+      "framework_id": "pci-dss-v4",
+      "official_source_url": "https://www.pcisecuritystandards.org/document_library/?category=pcidss",
+      "recorded_sha256": "e9b5d522713d8c0361f5ba1ab53d0eb4052e51ec688e69d06b87659f4c84cf39",
+      "recorded_at": "2026-12-07T19:31:54.906827Z",
+      "checked_at": "2026-12-08T16:20:47.978546+00:00",
+      "status": "different",
+      "fetched_sha256": "b6f12f1920af923ea7bcefe5687a199cff6ea8b48ba6b940b6d63ca55a4d1839",
+      "bytes": 669333,
+      "page_title": "PCI Security Standards Council \u2013 Protect Payment Data with Industry-driven Security Standards, Training, and Programs"
+    },
+    {
+      "framework_id": "gdpr-2016-679",
+      "official_source_url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "recorded_sha256": "9ac9743945d0394cc43129d3325f5135b7da187e39cae5d53d1b7e1d0e004bfa",
+      "recorded_at": "2026-12-07T19:31:55.064233Z",
+      "checked_at": "2026-12-08T16:20:48.944572+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "eu-ai-act-2024-1689",
+      "official_source_url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj",
+      "recorded_sha256": "ebc2418b87660b97b6f40508900035e3ceedba7ab6d07d66d3d02db300900418",
+      "recorded_at": "2026-12-07T19:31:55.192345Z",
+      "checked_at": "2026-12-08T16:20:49.258982+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "iso-42001-2023",
+      "official_source_url": "https://www.iso.org/standard/42001",
+      "recorded_sha256": null,
+      "recorded_at": null,
+      "checked_at": "2026-12-08T16:20:49.323124+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "cis_aws",
+      "official_source_url": "https://www.cisecurity.org/benchmark/amazon_web_services",
+      "recorded_sha256": "a6553eb8352311fba01ad454f5d0a5e78cb84d1b807ad23e534ccd7ca252a474",
+      "recorded_at": "2026-12-07T19:32:10.097565Z",
+      "checked_at": "2026-12-08T16:20:49.388042+00:00",
+      "status": "different",
+      "fetched_sha256": "f6f29d4cda38c679485be91174e95d875c24371749e07d2e5f86b6a51cec4d29",
+      "bytes": 287892,
+      "page_title": "CIS Amazon Web Services Benchmarks"
+    },
+    {
+      "framework_id": "cis-controls-v8.1",
+      "official_source_url": "https://www.cisecurity.org/controls/v8-1",
+      "recorded_sha256": "54f98e0826b315143b8e7764f6be1e35c786142275494bc7d2d89e5a7ccc0e6e",
+      "recorded_at": "2026-12-07T19:32:10.177297Z",
+      "checked_at": "2026-12-08T16:20:49.793957+00:00",
+      "status": "matched",
+      "fetched_sha256": "54f98e0826b315143b8e7764f6be1e35c786142275494bc7d2d89e5a7ccc0e6e",
+      "bytes": 261770,
+      "page_title": "CIS Critical Security Controls Version 8.1"
+    },
+    {
+      "framework_id": "nist-csf-2.0",
+      "official_source_url": "https://www.nist.gov/cyberframework",
+      "recorded_sha256": "3ca952e938aa9a723e62f2fdf1672b3646e338a2d233d59bd0d7d6adba4aa4cb",
+      "recorded_at": "2026-12-07T19:32:10.221298Z",
+      "checked_at": "2026-12-08T16:20:49.883188+00:00",
+      "status": "different",
+      "fetched_sha256": "3e232f98ce65870c04e3246af5907b566329cf8ebf4c862168e86420f6993e41",
+      "bytes": 89279,
+      "page_title": "Cybersecurity Framework | NIST"
+    },
+    {
+      "framework_id": "cmmc-2-level2",
+      "official_source_url": "https://dodcio.defense.gov/CMMC/Documentation/",
+      "recorded_sha256": null,
+      "recorded_at": null,
+      "checked_at": "2026-12-08T16:20:49.995394+00:00",
+      "status": "error",
+      "reason": "HTTP Error 403: Forbidden"
+    },
+    {
+      "framework_id": "nist-800-171-rev3",
+      "official_source_url": "https://csrc.nist.gov/pubs/sp/800/171/r3/final",
+      "recorded_sha256": "a4de68270f1bd7b8eab2e61478ca1f0513adc58814950dda48f2e06719fe5076",
+      "recorded_at": "2026-12-07T19:32:25.473697Z",
+      "checked_at": "2026-12-08T16:20:50.229567+00:00",
+      "status": "different",
+      "fetched_sha256": "c43d5e3a7d3ac7ab900de486fd22505155686b137082c856e7d8f472ea6c89cb",
+      "bytes": 51817,
+      "page_title": "SP 800-171 Rev. 3, Protecting Controlled Unclassified Information in Nonfederal Systems and Organizations | CSRC"
+    },
+    {
+      "framework_id": "iso-27017-2015",
+      "official_source_url": "https://www.iso.org/standard/43757.html",
+      "recorded_sha256": null,
+      "recorded_at": null,
+      "checked_at": "2026-12-08T16:20:54.106902+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "iso-27701-2019",
+      "official_source_url": "https://www.iso.org/standard/71670.html",
+      "recorded_sha256": null,
+      "recorded_at": null,
+      "checked_at": "2026-12-08T16:20:54.179545+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "iso-27701-2025",
+      "official_source_url": "https://www.iso.org/standard/27701",
+      "recorded_sha256": null,
+      "recorded_at": null,
+      "checked_at": "2026-12-08T16:20:54.244953+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "nis2-2022-2555",
+      "official_source_url": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
+      "recorded_sha256": "579a5e15432b8e424c278bff1d82a5306fb8bf9edc8a0066fbdab17b3eaceb1e",
+      "recorded_at": "2026-12-07T19:33:08.170439Z",
+      "checked_at": "2026-12-08T16:20:54.397151+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "dora-2022-2554",
+      "official_source_url": "https://eur-lex.europa.eu/eli/reg/2022/2554/oj",
+      "recorded_sha256": "5c3c6cc26641024d045915c9f791e927afdae595884ae82d276e66dac3ae47bb",
+      "recorded_at": "2026-12-07T19:33:08.264878Z",
+      "checked_at": "2026-12-08T16:20:54.456668+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "soc1",
+      "official_source_url": "https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2",
+      "recorded_sha256": "66f85c666fac818f9a345805ee465a3d50f0696ffbc0d6217be695ea2a5a18b1",
+      "recorded_at": "2026-12-07T19:33:09.243285Z",
+      "checked_at": "2026-12-08T16:20:54.520236+00:00",
+      "status": "different",
+      "fetched_sha256": "29d357dd93c130638f83cf1c32b1926a187cab585cd143999266424ebb665e72",
+      "bytes": 461787,
+      "page_title": "System and Organization Controls: SOC Suite of Services | Resources | AICPA &amp; CIMA"
+    },
+    {
+      "framework_id": "iso-27001-isms-2022",
+      "official_source_url": "https://www.iso.org/standard/27001",
+      "recorded_sha256": null,
+      "recorded_at": null,
+      "checked_at": "2026-12-08T16:20:54.777991+00:00",
+      "status": "challenge",
+      "reason": "publisher returned a challenge page; source content unavailable"
+    },
+    {
+      "framework_id": "fedramp-ksi-2026",
+      "official_source_url": "https://raw.githubusercontent.com/FedRAMP/rules/a89d78477ddea98dc57eca24f5007794c2b4eeb6/fedramp-consolidated-rules.json",
+      "recorded_sha256": "fb48d677a85d77fb72735a325de2c1945a1e0ceab1d2e655292fe9ebe3e4e0b4",
+      "recorded_at": "2026-12-01T17:15:06.301976Z",
+      "checked_at": "2026-12-08T16:20:54.937751+00:00",
+      "status": "matched",
+      "fetched_sha256": "fb48d677a85d77fb72735a325de2c1945a1e0ceab1d2e655292fe9ebe3e4e0b4",
+      "bytes": 586076
+    }
+  ]
+}
