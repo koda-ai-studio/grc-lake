@@ -21,7 +21,8 @@ from itertools import islice
 from pathlib import Path
 from typing import Any
 
-from security_lakehouse.io import read_jsonl
+from security_lakehouse.generations import generation_reader
+from security_lakehouse.io import iter_jsonl
 
 EXPORT_SCHEMA_VERSION = "grc-lake.findings.v1"
 EXPORT_FORMATS: tuple[str, ...] = ("csv", "jsonl")
@@ -69,11 +70,13 @@ def parse_export_format(raw: str | None) -> str:
     return fmt
 
 
-def frameworks_by_control(lake: str | Path) -> dict[str, list[str]]:
+def frameworks_by_control(lake: str | Path, *, control_ids: set[str] | None = None) -> dict[str, list[str]]:
     """Control id -> framework ids, from the same ``control_posture`` rows the CLI joins on."""
     lookup: dict[str, list[str]] = {}
-    for row in read_jsonl(Path(lake) / "gold" / "control_posture.jsonl", missing_ok=True):
+    for row in iter_jsonl(Path(lake) / "gold" / "control_posture.jsonl", missing_ok=True):
         control_id, framework = row.get("control_id"), row.get("framework")
+        if control_ids is not None and control_id not in control_ids:
+            continue
         if isinstance(control_id, str) and isinstance(framework, str) and framework:
             frameworks = lookup.setdefault(control_id, [])
             if framework not in frameworks:
@@ -168,6 +171,7 @@ class FindingExport:
     truncated: bool
 
 
+@generation_reader
 def prepare_export(lake: str | Path, *, tenant_id: str, fmt: str, limit: int) -> FindingExport:
     """Build the current posture bounded to ``limit`` violations and render it as ``fmt``."""
     from security_lakehouse.assessment import build_current_posture
@@ -184,7 +188,10 @@ def prepare_export(lake: str | Path, *, tenant_id: str, fmt: str, limit: int) ->
         posture.get("violations") or (),
         key=lambda row: (-int(row.get("severity_score") or 0), str(row.get("control_id")), str(row.get("event_id"))),
     )
-    rows = iter_export_rows(posture, tenant_id=tenant_id, frameworks=frameworks_by_control(lake), limit=limit)
+    control_ids = {row["control_id"] for row in posture["violations"] if isinstance(row.get("control_id"), str)}
+    rows = iter_export_rows(
+        posture, tenant_id=tenant_id, frameworks=frameworks_by_control(lake, control_ids=control_ids), limit=limit
+    )
     chunks = render_csv(rows) if fmt == "csv" else render_jsonl(rows)
     return FindingExport(
         chunks=chunks,
