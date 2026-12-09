@@ -89,6 +89,23 @@ The bound is never silent. The API answers with:
 The console shows a notice when an export was capped; the CLI prints one to
 stderr. Both read from the same facts the headers carry.
 
+For automation, pass `--require-complete` with `--format csv` or `--format jsonl`.
+A truncated export exits with code **2** before writing any stdout or destination
+file. Increase `--limit` within the supported bound or use paged API violations.
+The flag checks the export row limit, not source collection completeness.
+
+CLI `--out` files are streamed to a private temporary file and atomically replaced
+only after rendering and flushing succeed. A render/write failure retains the
+previous file and removes the temporary file. Destination files use owner-only
+permissions; stdout retains its normal shell behavior. Output must be outside
+the evidence lake and must not be a symlink. These checks apply to JSON file
+output too, preventing an export from overwriting its source artifacts.
+
+```bash
+grc-lake assessment violations --lake build/lake --format jsonl \
+  --limit 5000 --require-complete --out exports/findings.jsonl
+```
+
 ## Try it
 
 ```bash

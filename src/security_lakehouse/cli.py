@@ -624,6 +624,11 @@ def _parser() -> argparse.ArgumentParser:
     violations.add_argument(
         "--tenant-id", default="local", help="tenant label written into csv/jsonl rows (default: local)"
     )
+    violations.add_argument(
+        "--require-complete",
+        action="store_true",
+        help="reject truncated csv/jsonl exports with exit code 2 before writing output",
+    )
     violations.set_defaults(func=_assessment_violations)
     tests = assessment_sub.add_parser("tests", help="list continuous control tests")
     tests.add_argument("--lake", required=True, help="security data lake output directory")
@@ -2282,6 +2287,17 @@ def _assessment_violations(args: argparse.Namespace) -> int:
 
     output_format = getattr(args, "format", "json")
     out = getattr(args, "out", None)
+    require_complete = getattr(args, "require_complete", False)
+    if require_complete and output_format == "json":
+        raise ValueError("--require-complete applies to --format csv or jsonl")
+    if out is not None:
+        target = Path(out).expanduser()
+        if target.is_symlink():
+            raise ValueError("export destination must not be a symlink")
+        target = target.resolve()
+        if target.is_relative_to(Path(args.lake).resolve()):
+            raise ValueError("export destination must be outside the evidence lake")
+        out = str(target)
     if output_format in {"csv", "jsonl"}:
         from security_lakehouse import finding_exports
 
@@ -2296,13 +2312,20 @@ def _assessment_violations(args: argparse.Namespace) -> int:
             )
         except ValueError as exc:
             raise SystemExit(str(exc)) from exc
+        if require_complete and export.truncated:
+            print(
+                f"error: finding export is truncated ({export.limit} of {export.total_count}); "
+                "increase --limit or use paged violations",
+                file=sys.stderr,
+            )
+            return 2
         if out is None:
             for chunk in export.chunks:
                 sys.stdout.write(chunk)
         else:
-            with Path(out).open("w", encoding="utf-8", newline="") as handle:
-                for chunk in export.chunks:
-                    handle.write(chunk)
+            from security_lakehouse.io import _atomic_write
+
+            _atomic_write(Path(out), export.chunks)
         if export.truncated:
             print(
                 f"note: wrote {export.limit} of {export.total_count} open findings (--limit); raise --limit up to"
@@ -2325,7 +2348,9 @@ def _assessment_violations(args: argparse.Namespace) -> int:
     if out is None:
         print(rendered)
     else:
-        Path(out).write_text(rendered + "\n", encoding="utf-8")
+        from security_lakehouse.io import write_text
+
+        write_text(out, rendered + "\n")
     return 0
 
 
