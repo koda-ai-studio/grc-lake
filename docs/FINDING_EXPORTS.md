@@ -116,6 +116,24 @@ you need (up to 10,000) and check the server's truncation facts. The paged
 alternative is `list_violations(limit=..., offset=...)`, which reads the same
 findings as JSON pages through `/api/v1/violations`.
 
+**Completeness.** Both SDK clients support `export_findings_result`, returning
+`text`, `schema_version`, `limit`, `total_count`, and `truncated` from a single
+request. Missing, inconsistent, or unsupported receipt headers raise `ValueError`.
+Use `require_complete=True` on either export method to also reject truncation
+before processing findings. The existing `export_findings()` text return remains
+compatible with older servers when this option is omitted. These headers describe
+the export row bound; they do not prove complete source collection or compliance.
+
+```python
+with GrcLakeClient("http://127.0.0.1:8787", api_key=token) as client:
+    result = client.export_findings_result(limit=5000, require_complete=True)
+    for line in result.text.splitlines():
+        process_finding(json.loads(line))
+```
+
+The async client has the same arguments and result fields; await the method.
+No automatic page requests, retries, or telemetry are added.
+
 **Errors.** A non-2xx response raises `GrcLakeError` with `status_code` and
 the structured `errors` list (`[{"code": "bad_request", "detail": ...}]`);
 `401` means a missing or revoked token, `400` an invalid `format` or `limit`.
@@ -131,7 +149,7 @@ from security_lakehouse.sdk import GrcLakeClient
 tickets: dict[str, str] = {}  # finding_id -> ticket id in your tracker
 
 with GrcLakeClient("http://127.0.0.1:8787", api_key="tops_example_token") as client:
-    for line in client.export_findings(format="jsonl", limit=5000).splitlines():
+    for line in client.export_findings(format="jsonl", limit=5000, require_complete=True).splitlines():
         row = json.loads(line)
         assert row["export_schema_version"] == "grc-lake.findings.v1"
         tickets[row["finding_id"]] = open_ticket(  # your tracker's API
