@@ -67,6 +67,7 @@ def build_ingestion_status(lake_dir: str | Path) -> JsonObject:
             "connector_count": len(connectors),
             "enabled_connectors": len(enabled),
             "failed_connectors": len(failed_connectors),
+            "partial_connectors": sum(bool(row["latest_sync"].get("partial")) for row in enabled),
             "never_synced_connectors": len(never_synced),
             "evidence_count": evidence_count,
             "source_count": len(source_counts),
@@ -196,6 +197,7 @@ def _run_summary(row: JsonObject) -> JsonObject:
         "duration_ms": row.get("duration_ms"),
         "evidence_count": row.get("evidence_count"),
         "error": row.get("error"),
+        "partial": bool((row.get("metadata") or {}).get("partial") or (row.get("metadata") or {}).get("coverage_gaps")),
     }
 
 
