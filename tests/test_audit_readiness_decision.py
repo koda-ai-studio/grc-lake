@@ -128,3 +128,40 @@ def test_readiness_decision_api_uses_only_authenticated_tenant_evidence(tmp_path
     assert data_b["audit_score"] == 0
     for data in (data_a, data_b):
         assert (data["state"] == "audit_ready") == all(gate["passed"] for gate in data["readiness_decision"]["gates"])
+
+
+@pytest.mark.parametrize(
+    "field", ["failed_connectors", "partial_connectors", "never_synced_connectors", "silent_connectors"]
+)
+def test_collection_gap_blocks_ready_score(tmp_path, ready_environment, monkeypatch, field):
+    monkeypatch.setattr(
+        audit_readiness,
+        "build_ingestion_status",
+        lambda _: {"summary": {"enabled_connectors": 1, field: 1}},
+    )
+    data = _readiness(tmp_path, "collection-gap")
+    assert data["audit_score"] == 100
+    assert data["state"] != "audit_ready"
+    gap = next(gap for gap in data["gaps"] if gap["id"] == field)
+    assert gap["href"] == "/console/connectors"
+
+
+@pytest.mark.parametrize("metadata", [{"partial": True}, {"coverage_gaps": ["missing permission"]}])
+def test_ingestion_summary_preserves_partial_collection(tmp_path, monkeypatch, metadata):
+    from security_lakehouse import ingestion_status
+
+    monkeypatch.setattr(
+        ingestion_status,
+        "build_catalog_view",
+        lambda _: [
+            {
+                "connector_id": "example",
+                "state": "enabled",
+                "last_sync": {"result": "ok", "evidence_count": 2, "metadata": metadata},
+            }
+        ],
+    )
+    status = ingestion_status.build_ingestion_status(tmp_path)
+    assert status["summary"]["partial_connectors"] == 1
+    assert status["connectors"][0]["latest_sync"]["partial"] is True
+    assert "missing permission" not in str(status["connectors"])
