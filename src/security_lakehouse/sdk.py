@@ -21,6 +21,7 @@ security_lakehouse.sdk`` never hard-requires it -- only constructing a
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -105,8 +106,8 @@ def _finding_export_result(response: httpx.Response, *, require_complete: bool =
     )
 
 
-def _parse_envelope(response: httpx.Response) -> Any:
-    """Validate status, parse the v1 envelope, and return ``data``.
+def _validated_envelope(response: httpx.Response) -> JsonObject:
+    """Validate status and return the full v1 envelope.
 
     Shared by the sync and async clients: both unwrap the same
     ``{data, meta, errors}`` envelope and raise the same
@@ -136,7 +137,61 @@ def _parse_envelope(response: httpx.Response) -> Any:
     meta = body.get("meta")
     if "data" not in body or not isinstance(meta, dict) or meta.get("api_version") != "v1" or errors:
         raise invalid
-    return body["data"]
+    return body
+
+
+def _parse_envelope(response: httpx.Response) -> Any:
+    return _validated_envelope(response)["data"]
+
+
+@dataclass(frozen=True)
+class CollectionPage:
+    """One collection page and its server metadata; not a snapshot guarantee."""
+
+    data: list[JsonObject]
+    meta: JsonObject
+    next_cursor: str | None
+
+
+def _collection_query(
+    resource: str, limit: int, cursor: str | None, sort: str | None, filter: dict[str, Any] | None
+) -> dict[str, Any]:
+    if resource not in {"controls", "control-tests", "evidence", "assets", "violations"}:
+        raise ValueError("unsupported SDK collection")
+    if type(limit) is not int or not 1 <= limit <= 1000:
+        raise ValueError("limit must be an integer from 1 to 1000")
+    if cursor is not None and (not isinstance(cursor, str) or not cursor):
+        raise ValueError("cursor must be a nonempty string or None")
+    if filter and {"limit", "offset", "cursor", "sort"}.intersection(filter):
+        raise ValueError("filters cannot override pagination or sorting")
+    return _params(limit=limit, sort=sort, filter=filter, cursor=cursor)
+
+
+def _collection_page(response: httpx.Response) -> CollectionPage:
+    body = _validated_envelope(response)
+    data, meta = body["data"], body["meta"]
+    cursor = meta.get("next_cursor")
+    if (
+        not isinstance(data, list)
+        or any(not isinstance(row, dict) for row in data)
+        or "next_cursor" not in meta
+        or (cursor is not None and (not isinstance(cursor, str) or not cursor))
+        or type(meta.get("count")) is not int
+        or meta["count"] < len(data)
+        or type(meta.get("returned")) is not int
+        or meta["returned"] != len(data)
+    ):
+        raise GrcLakeError(
+            response.status_code, [{"code": "invalid_response", "detail": "Invalid collection page metadata"}]
+        )
+    return CollectionPage(data=data, meta=dict(meta), next_cursor=cursor)
+
+
+def _pagination_error() -> GrcLakeError:
+    return GrcLakeError(
+        200,
+        [{"code": "incomplete_pagination", "detail": "Collection traversal repeated a cursor or exceeded max_pages"}],
+    )
 
 
 class GrcLakeClient:
@@ -199,7 +254,7 @@ class GrcLakeClient:
 
     # --- envelope-aware transport ------------------------------------------
     def _unwrap(self, response: httpx.Response) -> Any:
-        """Validate status, parse the v1 envelope, and return ``data``."""
+        """Validate status and return the v1 envelope's data."""
         return _parse_envelope(response)
 
     def _get(self, path: str, *, params: dict[str, Any] | None = None) -> Any:
@@ -233,6 +288,50 @@ class GrcLakeClient:
         return self._get("/api/v1/posture/as-of", params={"as_of": as_of})
 
     # --- lake-backed read collections --------------------------------------
+    def get_collection_page(
+        self,
+        resource: str,
+        *,
+        limit: int = 100,
+        cursor: str | None = None,
+        sort: str | None = None,
+        filter: dict[str, Any] | None = None,
+    ) -> CollectionPage:
+        """Read controls, control-tests, evidence, assets or violations with cursor metadata."""
+        params = _collection_query(resource, limit, cursor, sort, filter)
+        response = self._client.get(f"/api/v1/{resource}", params=params)
+        return _collection_page(response)
+
+    def iter_collection(
+        self,
+        resource: str,
+        *,
+        limit: int = 100,
+        cursor: str | None = None,
+        sort: str | None = None,
+        filter: dict[str, Any] | None = None,
+        max_pages: int = 1000,
+    ) -> Iterator[JsonObject]:
+        """Yield bounded cursor pages; only successful exhaustion establishes traversal completion.
+
+        The API cursor is a position, not a pinned snapshot. Rows can change between requests.
+        """
+        if type(max_pages) is not int or max_pages < 1:
+            raise ValueError("max_pages must be a positive integer")
+        filters = dict(filter) if filter is not None else None
+        _collection_query(resource, limit, cursor, sort, filters)
+        seen = {cursor} if cursor is not None else set()
+        for _ in range(max_pages):
+            page = self.get_collection_page(resource, limit=limit, cursor=cursor, sort=sort, filter=filters)
+            cursor = page.next_cursor
+            if cursor is not None and cursor in seen:
+                raise _pagination_error()
+            yield from page.data
+            if cursor is None:
+                return
+            seen.add(cursor)
+        raise _pagination_error()
+
     def list_controls(
         self,
         *,
@@ -458,7 +557,7 @@ class AsyncGrcLakeClient:
 
     # --- envelope-aware transport ------------------------------------------
     def _unwrap(self, response: httpx.Response) -> Any:
-        """Validate status, parse the v1 envelope, and return ``data``."""
+        """Validate status and return the v1 envelope's data."""
         return _parse_envelope(response)
 
     async def _get(self, path: str, *, params: dict[str, Any] | None = None) -> Any:
@@ -492,6 +591,51 @@ class AsyncGrcLakeClient:
         return await self._get("/api/v1/posture/as-of", params={"as_of": as_of})
 
     # --- lake-backed read collections --------------------------------------
+    async def get_collection_page(
+        self,
+        resource: str,
+        *,
+        limit: int = 100,
+        cursor: str | None = None,
+        sort: str | None = None,
+        filter: dict[str, Any] | None = None,
+    ) -> CollectionPage:
+        """Read controls, control-tests, evidence, assets or violations with cursor metadata."""
+        params = _collection_query(resource, limit, cursor, sort, filter)
+        response = await self._client.get(f"/api/v1/{resource}", params=params)
+        return _collection_page(response)
+
+    async def iter_collection(
+        self,
+        resource: str,
+        *,
+        limit: int = 100,
+        cursor: str | None = None,
+        sort: str | None = None,
+        filter: dict[str, Any] | None = None,
+        max_pages: int = 1000,
+    ) -> AsyncIterator[JsonObject]:
+        """Yield bounded cursor pages; only successful exhaustion establishes traversal completion.
+
+        The API cursor is a position, not a pinned snapshot. Rows can change between requests.
+        """
+        if type(max_pages) is not int or max_pages < 1:
+            raise ValueError("max_pages must be a positive integer")
+        filters = dict(filter) if filter is not None else None
+        _collection_query(resource, limit, cursor, sort, filters)
+        seen = {cursor} if cursor is not None else set()
+        for _ in range(max_pages):
+            page = await self.get_collection_page(resource, limit=limit, cursor=cursor, sort=sort, filter=filters)
+            cursor = page.next_cursor
+            if cursor is not None and cursor in seen:
+                raise _pagination_error()
+            for row in page.data:
+                yield row
+            if cursor is None:
+                return
+            seen.add(cursor)
+        raise _pagination_error()
+
     async def list_controls(
         self,
         *,
@@ -658,6 +802,7 @@ __all__ = [
     "AsyncGrcLakeClient",
     "AsyncTrustOpsClient",
     "FindingExportResult",
+    "CollectionPage",
     "GrcLakeClient",
     "GrcLakeError",
     "TrustOpsClient",
