@@ -98,25 +98,11 @@ class FindingExportResult:
 def _finding_export_result(response: httpx.Response, *, require_complete: bool = False) -> FindingExportResult:
     if not response.is_success:
         _parse_envelope(response)
-    headers = response.headers
-    schema = headers.get("X-Export-Schema-Version")
-    truncated = headers.get("X-Export-Truncated")
-    try:
-        limit = int(headers["X-Export-Limit"])
-        total = int(headers["X-Export-Total-Count"])
-    except (KeyError, ValueError) as exc:
-        raise ValueError("finding export has missing or invalid completeness metadata") from exc
-    if (
-        schema != "grc-lake.findings.v1"
-        or not 1 <= limit <= 10_000
-        or total < 0
-        or truncated not in {"true", "false"}
-        or (truncated == "true") != (total > limit)
-    ):
-        raise ValueError("finding export has inconsistent or unsupported completeness metadata")
-    if require_complete and truncated == "true":
-        raise ValueError("finding export is truncated; use paged violations or increase the export limit")
-    return FindingExportResult(response.text, schema, limit, total, truncated == "true")
+    from security_lakehouse.finding_exports import parse_export_receipt
+
+    return FindingExportResult(
+        text=response.text, **parse_export_receipt(response.headers, require_complete=require_complete)
+    )
 
 
 def _parse_envelope(response: httpx.Response) -> Any:
