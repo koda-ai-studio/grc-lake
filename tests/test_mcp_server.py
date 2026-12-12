@@ -37,6 +37,7 @@ EXPECTED_TOOLS = {
     "list_assets",
     "list_violations",
     "export_findings",
+    "export_findings_result",
     "list_snapshots",
     "get_snapshots_integrity",
     "get_snapshot_detail",
