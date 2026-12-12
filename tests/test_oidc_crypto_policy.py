@@ -7,10 +7,11 @@ import base64
 import json
 import time
 
-import httpx
 import pytest
 
 pytest.importorskip("authlib")
+# Match Authlib's selected HTTP client, including its server-only legacy fallback.
+from authlib.integrations.httpx_client._compat import httpx2 as httpx
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
