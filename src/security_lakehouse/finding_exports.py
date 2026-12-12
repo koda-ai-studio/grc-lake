@@ -50,6 +50,29 @@ MEDIA_TYPES = {"csv": "text/csv; charset=utf-8", "jsonl": "application/x-ndjson"
 _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
+def parse_export_receipt(headers: Mapping[str, str], *, require_complete: bool = False) -> dict[str, Any]:
+    """Validate the API's row-bound receipt without inferring source coverage."""
+    normalized = {key.lower(): value for key, value in headers.items()}
+    schema = normalized.get("x-export-schema-version")
+    truncated = normalized.get("x-export-truncated")
+    try:
+        limit = int(normalized["x-export-limit"])
+        total = int(normalized["x-export-total-count"])
+    except (KeyError, ValueError) as exc:
+        raise ValueError("finding export has missing or invalid completeness metadata") from exc
+    if (
+        schema != EXPORT_SCHEMA_VERSION
+        or not 1 <= limit <= MAX_EXPORT_LIMIT
+        or total < 0
+        or truncated not in {"true", "false"}
+        or (truncated == "true") != (total > limit)
+    ):
+        raise ValueError("finding export has inconsistent or unsupported completeness metadata")
+    if require_complete and truncated == "true":
+        raise ValueError("finding export is truncated; use paged violations or increase the export limit")
+    return {"schema_version": schema, "limit": limit, "total_count": total, "truncated": truncated == "true"}
+
+
 def parse_export_limit(raw: str | int | None) -> int:
     """Return a validated row limit; ``None`` selects the default."""
     if raw is None or raw == "":
@@ -217,6 +240,7 @@ __all__ = [
     "iter_export_rows",
     "parse_export_format",
     "parse_export_limit",
+    "parse_export_receipt",
     "prepare_export",
     "render_csv",
     "render_jsonl",

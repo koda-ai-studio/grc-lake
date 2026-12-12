@@ -135,7 +135,9 @@ sdk = [
 # Optional human/headless agent orchestration harness. The core assessment
 # engine must not depend on LangGraph or an LLM.
 agents = [
-    "langgraph>=1.2.14",
+    "langgraph>=1.3.3",
+    "langgraph-sdk>=0.4.17",
+    "langsmith>=0.16.12",
 ]
 
 # Conventional commits — used by the pre-commit `commitizen` hook to

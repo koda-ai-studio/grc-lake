@@ -235,7 +235,7 @@ def _server_api_request(
     return decoded
 
 
-def _server_api_text_request(path: str, *, accept: str, **params: Any) -> str:
+def _server_api_text_response(path: str, *, accept: str, **params: Any) -> tuple[str, dict[str, str]]:
     """GET a non-JSON (text) resource from the authenticated server API.
 
     Same base URL, bearer header, redirect refusal, timeout and size cap as
@@ -256,6 +256,7 @@ def _server_api_text_request(path: str, *, accept: str, **params: Any) -> str:
     try:
         with _open_api_request(request, timeout=max(1.0, min(timeout, 120.0))) as response:
             payload = response.read(MAX_API_RESPONSE_BYTES + 1)
+            headers = dict(getattr(response, "headers", {}))
     except urllib.error.HTTPError as exc:
         detail = _api_error_detail(exc.read(MAX_API_RESPONSE_BYTES + 1)).replace(token, "[redacted]")[:2048]
         raise ValueError(f"GRC Lake API request failed ({exc.code}): {detail}") from exc
@@ -264,9 +265,13 @@ def _server_api_text_request(path: str, *, accept: str, **params: Any) -> str:
     if len(payload) > MAX_API_RESPONSE_BYTES:
         raise ValueError("GRC Lake API response exceeds the 8 MiB limit; request a smaller limit")
     try:
-        return payload.decode("utf-8")
+        return payload.decode("utf-8"), headers
     except UnicodeDecodeError as exc:
         raise ValueError("GRC Lake API request failed: response is not UTF-8 text") from exc
+
+
+def _server_api_text_request(path: str, *, accept: str, **params: Any) -> str:
+    return _server_api_text_response(path, accept=accept, **params)[0]
 
 
 def _parse_json_object(raw: str, field_name: str) -> dict[str, Any]:
@@ -596,6 +601,7 @@ def build_server(lake_dir: Path | None = None) -> FastMCP:
         icons = kwargs.pop("icons", None)
         remote_only = kwargs.pop("remote_only", False)
         human_only = kwargs.pop("human_only", False)
+        complete_output = kwargs.pop("complete_output", False)
 
         def decorator(fn):
             if human_only:
@@ -618,6 +624,12 @@ def build_server(lake_dir: Path | None = None) -> FastMCP:
                 structured = to_jsonable_python(fn(*args, **arguments))
                 if registered[0].fn_metadata.wrap_output:
                     structured = {"result": structured}
+                if (
+                    complete_output
+                    and arguments.get("require_complete")
+                    and _model_text_bytes(structured) > MAX_TOOL_OUTPUT_BYTES
+                ):
+                    raise ValueError("finding export exceeds the MCP output budget; use the API or a smaller limit")
                 structured = bound_tool_output(structured)
                 return CallToolResult(
                     content=[TextContent(type="text", text=render_untrusted_text(fn.__name__, structured))],
@@ -698,16 +710,20 @@ def build_server(lake_dir: Path | None = None) -> FastMCP:
         """List open control/asset violations requiring owner action, highest severity first."""
         return _get("/api/v1/violations", lake, limit=str(limit), offset=str(offset))
 
-    @trustops_tool()
-    def export_findings(format: str = "jsonl", limit: int = 100) -> str:
+    @trustops_tool(complete_output=True)
+    def export_findings(format: str = "jsonl", limit: int = 100, require_complete: bool = False) -> str:
         """Export open findings as portable ``grc-lake.findings.v1`` text for SIEM or ticket round trips.
 
         ``format`` is ``jsonl`` (one object per line) or ``csv`` (RFC 4180, header
         row, formula-safe cells). ``limit`` bounds the rows (1-10000, highest
         severity first). Rows carry evidence references, never evidence payloads.
+        require_complete rejects truncated exports and MCP response truncation;
+        use export_findings_result to retain the row-bound receipt.
         """
         from security_lakehouse import finding_exports
 
+        if require_complete:
+            return str(_finding_export_result(format, limit, require_complete=True)["text"])
         fmt = finding_exports.parse_export_format(format)
         bounded = finding_exports.parse_export_limit(limit)
         if _remote_api_configured():
@@ -719,6 +735,41 @@ def build_server(lake_dir: Path | None = None) -> FastMCP:
             )
         export = finding_exports.prepare_export(lake, tenant_id="local", fmt=fmt, limit=bounded)
         return "".join(export.chunks)
+
+    def _finding_export_result(format: str, limit: int, *, require_complete: bool) -> JsonObject:
+        from security_lakehouse import finding_exports
+
+        fmt = finding_exports.parse_export_format(format)
+        bounded = finding_exports.parse_export_limit(limit)
+        if _remote_api_configured():
+            text, headers = _server_api_text_response(
+                "/api/v1/findings/export",
+                accept=finding_exports.MEDIA_TYPES[fmt].split(";", 1)[0],
+                format=fmt,
+                limit=bounded,
+            )
+            receipt = finding_exports.parse_export_receipt(headers, require_complete=require_complete)
+            return {"text": text, **receipt}
+        export = finding_exports.prepare_export(lake, tenant_id="local", fmt=fmt, limit=bounded)
+        if require_complete and export.truncated:
+            raise ValueError("finding export is truncated; use paged violations or increase the export limit")
+        return {
+            "text": "".join(export.chunks),
+            "schema_version": finding_exports.EXPORT_SCHEMA_VERSION,
+            "limit": export.limit,
+            "total_count": export.total_count,
+            "truncated": export.truncated,
+        }
+
+    @trustops_tool(complete_output=True)
+    def export_findings_result(format: str = "jsonl", limit: int = 100, require_complete: bool = False) -> JsonObject:
+        """Export findings with schema_version, limit, total_count and truncated metadata.
+
+        require_complete rejects row truncation, missing/invalid remote receipts,
+        and MCP output-budget truncation. Completeness is not source coverage or
+        compliance. Without strict mode also inspect the mcp_truncation envelope.
+        """
+        return _finding_export_result(format, limit, require_complete=require_complete)
 
     @trustops_tool()
     def list_snapshots(limit: int = 100, offset: int = 0) -> list[JsonObject]:

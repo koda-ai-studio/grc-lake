@@ -118,6 +118,21 @@ grc-lake assessment violations --lake build/lake --format jsonl --out findings.j
 grc-lake assessment violations --lake build/lake --format csv --limit 2000 --out findings.csv
 ```
 
+## Agent exports through MCP
+
+Use `export_findings_result(format="jsonl", limit=100, require_complete=True)`
+to receive `text`, `schema_version`, `limit`, `total_count`, and `truncated`.
+Local mode uses the selected lake; remote mode reads the authenticated API once
+and validates its receipt headers. The existing `export_findings` text tool also
+accepts `require_complete=True`.
+
+Strict mode rejects row truncation, missing or inconsistent remote receipts,
+and exports too large for the MCP response budget. Use the API/SDK for larger
+exports; strict mode does not increase limits or fetch additional pages.
+Without strict mode, inspect both `truncated` and the outer `mcp_truncation`
+marker before processing output. Old text-only calls remain compatible.
+Receipt completeness describes exported rows, not source coverage or compliance.
+
 ## SDK operator guide
 
 The Python SDK (`security_lakehouse.sdk`) wraps the same endpoint.
