@@ -16,8 +16,9 @@ from security_lakehouse.db import agent_runs as agent_runs_db
 from security_lakehouse.db import policy_acknowledgments as policy_acknowledgment_db
 from security_lakehouse.db import remediation
 from security_lakehouse.db import vendor_assessments as vendor_assessment_db
+from security_lakehouse.generations import generation_reader
 from security_lakehouse.ingestion_status import build_ingestion_status
-from security_lakehouse.io import read_jsonl
+from security_lakehouse.io import iter_jsonl
 from security_lakehouse.readiness_coverage import FRAMEWORK_READY_MIN_COVERAGE_PCT, readiness_coverage
 from security_lakehouse.services import access_reviews as access_review_services
 
@@ -228,6 +229,17 @@ def _vendor_risk_summary(session: Session, *, tenant_id: str) -> dict[str, Any]:
     }
 
 
+def _control_test_counts(lake: Path) -> dict[str, int]:
+    counts = {"passing": 0, "failing": 0, "total": 0}
+    for row in iter_jsonl(lake / "gold" / "control_tests.jsonl", missing_ok=True):
+        result = str(row.get("result", "")).lower()
+        counts["total"] += 1
+        counts["passing"] += result in {"pass", "ready"}
+        counts["failing"] += result == "fail"
+    return counts
+
+
+@generation_reader
 def build_audit_readiness(
     *,
     lake: Path,
@@ -241,11 +253,8 @@ def build_audit_readiness(
     violations = posture_payload.get("violations") or []
     evidence_freshness = posture_payload.get("evidence_freshness") or {}
     stale_evidence_count = int(evidence_freshness.get("stale_count") or 0)
-    control_tests = read_jsonl(lake / "gold" / "control_tests.jsonl", missing_ok=True)
-
-    passing = sum(1 for row in control_tests if str(row.get("result", "")).lower() in {"pass", "ready"})
-    failing = sum(1 for row in control_tests if str(row.get("result", "")).lower() == "fail")
-    total_tests = len(control_tests)
+    control_tests = _control_test_counts(lake)
+    passing, failing, total_tests = (control_tests[key] for key in ("passing", "failing", "total"))
 
     framework_total = len(frameworks)
     framework_readiness = _framework_readiness(frameworks)
@@ -272,7 +281,7 @@ def build_audit_readiness(
         if decision.get("status") == "proposed"
     )
 
-    snapshot_rows = _iter_snapshots(lake)
+    snapshot_rows = _iter_snapshots(lake, metadata_only=True)
     latest_snapshot = snapshot_rows[-1][1] if snapshot_rows else None
 
     gaps: list[dict[str, str]] = []
