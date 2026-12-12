@@ -54,6 +54,35 @@ List routes support:
 - field filters: exact scalar match, list membership match, comma-separated OR
   values
 
+### Python SDK cursor reads
+
+Both `GrcLakeClient` and `AsyncGrcLakeClient` expose `get_collection_page` and
+`iter_collection` for `controls`, `control-tests`, `evidence`, `assets`, and
+`violations`. Existing `list_*` methods still return one page of rows.
+
+```python
+from grc_lake.sdk import GrcLakeClient
+
+with GrcLakeClient(base_url, api_key=token) as client:
+    page = client.get_collection_page("violations", limit=100)
+    print(page.meta["count"], page.next_cursor)
+    rows = list(client.iter_collection("violations", limit=100, max_pages=100))
+```
+
+Use `await client.get_collection_page(...)` and `async for` with the async client.
+A page retains `data`, `meta`, and `next_cursor`; pass that cursor back with the
+same limit, sort, and filters to resume. Iterators preserve those query options,
+request pages lazily, and raise `GrcLakeError` for malformed metadata, repeated
+cursors, page-budget exhaustion, or HTTP errors. Invalid local bounds raise
+`ValueError` before a request. No automatic retries or background prefetch occur.
+Treat yielded rows as provisional until iteration finishes successfully; build a
+list before publishing an export that must not contain partial traversal results.
+
+Cursors identify positions, not frozen snapshots. Concurrent collection changes
+can change rows between requests. A completed traversal establishes neither
+source coverage nor compliance; use snapshot workflows when immutable evidence
+is required.
+
 Keep `limit`, `sort`, and filters the same while following a cursor.
 `GET /api/v1/evidence` streams the stored events in file order: an unsorted page
 reads only up to one row past the page, while `sort` reads every event first.

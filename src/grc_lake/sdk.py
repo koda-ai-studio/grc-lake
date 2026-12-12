@@ -3,8 +3,9 @@
 from security_lakehouse.sdk import (
     AsyncGrcLakeClient as AsyncGrcLakeClient,
 )
+from security_lakehouse.sdk import CollectionPage as CollectionPage
 from security_lakehouse.sdk import (
     GrcLakeClient as GrcLakeClient,
 )
 
-__all__ = ["GrcLakeClient", "AsyncGrcLakeClient"]
+__all__ = ["CollectionPage", "GrcLakeClient", "AsyncGrcLakeClient"]
