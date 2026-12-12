@@ -8,6 +8,7 @@ page cap as a runaway guard.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any, TypeVar
 
@@ -28,17 +29,64 @@ class IncompleteCollectionError(RuntimeError):
         self.pages_fetched = pages_fetched
 
 
+def _link_parts(value: str, delimiter: str) -> list[str]:
+    parts = []
+    start = 0
+    quoted = angle = escaped = False
+    for index, char in enumerate(value):
+        if escaped:
+            escaped = False
+        elif quoted:
+            if char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif angle:
+            if char == ">":
+                angle = False
+        elif char == '"':
+            quoted = True
+        elif char == "<":
+            angle = True
+        elif char == delimiter:
+            parts.append(value[start:index].strip())
+            start = index + 1
+    if quoted or angle or escaped:
+        raise ValueError("collection incomplete: malformed pagination Link header")
+    parts.append(value[start:].strip())
+    return parts
+
+
 def next_link_url(link_header: str) -> str | None:
-    """Extract the ``rel="next"`` URL from an RFC 8288 ``Link`` response header."""
-    for part in link_header.split(","):
-        segments = part.split(";")
-        if len(segments) < 2:
+    """Read RFC 8288 next relations without splitting quoted text or URI cursors."""
+    token = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
+    parameter = re.compile(rf'({token})(?:\s*=\s*({token}|"(?:[^"\\]|\\.)*"))?')
+    next_url = None
+    for part in _link_parts(link_header, ","):
+        if not part:
             continue
-        url = segments[0].strip().lstrip("<").rstrip(">").strip()
-        rels = "".join(segments[1:]).replace(" ", "").replace('"', "")
-        if "rel=next" in rels and url:
-            return url
-    return None
+        segments = _link_parts(part, ";")
+        target = re.fullmatch(r"<([^<>\s]+)>", segments[0])
+        if target is None:
+            raise ValueError("collection incomplete: malformed pagination Link target")
+        params: dict[str, str] = {}
+        for segment in segments[1:]:
+            match = parameter.fullmatch(segment)
+            if match is None:
+                raise ValueError("collection incomplete: malformed pagination Link parameter")
+            name, value = match.groups()
+            value = value or ""
+            if value.startswith('"'):
+                value = re.sub(r"\\(.)", r"\1", value[1:-1])
+            params.setdefault(name.lower(), value)
+        # An anchor changes the link context; it is not this collection's next page.
+        if "anchor" in params or "next" not in params.get("rel", "").lower().split():
+            continue
+        url = target.group(1)
+        if next_url is not None and next_url != url:
+            raise ValueError("collection incomplete: ambiguous pagination next links")
+        next_url = url
+    return next_url
 
 
 def object_rows(value: Any, *, label: str) -> list[dict[str, Any]]:
