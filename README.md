@@ -53,7 +53,7 @@ to the demo command.
 **Docker demo** (public image, no registry login):
 
 ```bash
-git clone --branch v0.3.26 --depth 1 https://github.com/koda-ai-studio/grc-lake.git
+git clone --branch v0.3.27 --depth 1 https://github.com/koda-ai-studio/grc-lake.git
 cd grc-lake && docker compose up
 ```
 
