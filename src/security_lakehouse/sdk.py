@@ -113,16 +113,30 @@ def _parse_envelope(response: httpx.Response) -> Any:
     :class:`GrcLakeError` on any non-2xx response, so the parsing contract
     lives in exactly one place.
     """
+    invalid = GrcLakeError(
+        response.status_code,
+        [{"code": "invalid_response", "detail": "Expected a valid GRC Lake v1 API response"}],
+    )
     try:
         body = response.json()
     except ValueError:
-        body = {}
+        raise invalid from None
+    if not isinstance(body, dict):
+        raise invalid
+    errors = body.get("errors")
+    if not isinstance(errors, list) or any(
+        not isinstance(error, dict)
+        or not isinstance(error.get("code"), str)
+        or not isinstance(error.get("detail"), str)
+        for error in errors
+    ):
+        raise invalid
     if not response.is_success:
-        errors = body.get("errors") if isinstance(body, dict) else None
-        raise GrcLakeError(response.status_code, errors or [])
-    if isinstance(body, dict) and "data" in body:
-        return body["data"]
-    return body
+        raise GrcLakeError(response.status_code, errors)
+    meta = body.get("meta")
+    if "data" not in body or not isinstance(meta, dict) or meta.get("api_version") != "v1" or errors:
+        raise invalid
+    return body["data"]
 
 
 class GrcLakeClient:
