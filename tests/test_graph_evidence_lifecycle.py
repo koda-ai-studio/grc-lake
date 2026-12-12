@@ -39,6 +39,7 @@ def test_lifecycle_uses_exact_evidence_receipt_without_cross_account_fallback(tm
     evidence = {n["source_account_id"]: n for n in result["nodes"] if n["kind"] == "evidence_type"}
     for account, day in [("account-a", "01"), ("account-b", "02")]:
         node = evidence[account]
+        assert node["asset_id"] == "shared-user"
         assert node["observed_at"] == "2026-10-01T00:00:00Z"
         assert node["collected_at"] == f"2026-10-{day}T01:00:00Z"
         assert node["freshness_evaluated_at"] == f"2026-10-{day}T02:00:00Z"

@@ -3,6 +3,10 @@
 All notable GRC Lake changes are summarized here. Versions follow semver for the
 Python package, Helm chart, and bundled web console.
 
+## Unreleased
+
+- Preserve source-account and asset identity when opening graph evidence and matching freshness. Ambiguous evidence links require an explicit record selection instead of displaying another record.
+
 ## 0.3.27 - 2026-12-01
 
 - Keep scheduled publisher-page observations separate from reviewed framework source pins, preserving pack provenance, catalog bundle digests and reviewed-coverage results.

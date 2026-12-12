@@ -60,6 +60,19 @@ const SURFACE = "evidence";
 
 type EvidenceRow = NormalizedEvent & { freshness?: EvidenceFreshness };
 
+function evidenceKey(row: {
+  event_id: string;
+  source_account_id?: string;
+  tenant_id?: string;
+  asset_id?: string;
+}): string {
+  return JSON.stringify([
+    row.source_account_id ?? row.tenant_id ?? "",
+    row.event_id,
+    row.asset_id ?? "",
+  ]);
+}
+
 const helper = createColumnHelper<typeof sortableTableFeatures, EvidenceRow>();
 const handoffCards = [
   {
@@ -123,10 +136,23 @@ function EvidencePageContent() {
   // The open record lives in `?id=` so a drawer is shareable and closing it
   // leaves a clean URL, the same contract as the findings queue.
   const selectedId = searchParams.get("id");
+  const selectedAccount = searchParams.get("record_account") ?? accountFilter;
+  const selectedAsset =
+    searchParams.get("record_asset") ?? searchParams.get("asset");
   const selectRecord = (record: EvidenceRow | null) => {
     const params = new URLSearchParams(searchParams.toString());
-    if (record) params.set("id", record.event_id);
-    else params.delete("id");
+    if (record) {
+      params.set("id", record.event_id);
+      params.set(
+        "record_account",
+        record.source_account_id ?? record.tenant_id ?? "",
+      );
+      params.set("record_asset", record.asset_id);
+    } else {
+      params.delete("id");
+      params.delete("record_account");
+      params.delete("record_asset");
+    }
     router.replace(`/evidence/${params.size ? `?${params}` : ""}`, {
       scroll: false,
     });
@@ -150,7 +176,7 @@ function EvidencePageContent() {
 
   const freshnessByEvent = useMemo(() => {
     const map = new Map<string, EvidenceFreshness>();
-    (freshness.data ?? []).forEach((row) => map.set(row.event_id, row));
+    (freshness.data ?? []).forEach((row) => map.set(evidenceKey(row), row));
     return map;
   }, [freshness.data]);
 
@@ -158,24 +184,28 @@ function EvidencePageContent() {
     () =>
       (evidence.data ?? []).map((row) => ({
         ...row,
-        freshness: freshnessByEvent.get(row.event_id),
+        freshness:
+          freshnessByEvent.get(evidenceKey(row)) ??
+          freshnessByEvent.get(evidenceKey({ ...row, asset_id: "" })),
       })),
     [evidence.data, freshnessByEvent],
   );
 
-  const selected = useMemo(
+  const selectedMatches = useMemo(
     () =>
       selectedId
-        ? (rows.find(
+        ? rows.filter(
             (row) =>
               row.event_id === selectedId &&
-              (accountFilter === null ||
+              (selectedAccount === null ||
                 (row.source_account_id ?? row.tenant_id ?? "") ===
-                  accountFilter),
-          ) ?? null)
-        : null,
-    [rows, selectedId, accountFilter],
+                  selectedAccount) &&
+              (selectedAsset === null || row.asset_id === selectedAsset),
+          )
+        : [],
+    [rows, selectedId, selectedAccount, selectedAsset],
   );
+  const selected = selectedMatches.length === 1 ? selectedMatches[0] : null;
 
   const staleCount = useMemo(
     () =>
@@ -552,8 +582,14 @@ function EvidencePageContent() {
           />
         </Card>
       </QueryState>
+      {selectedMatches.length > 1 && (
+        <p role="alert">
+          This evidence ID matches multiple records. Select a row to inspect its
+          exact account and asset.
+        </p>
+      )}
       <EvidenceDrawer
-        key={selected?.event_id ?? "closed"}
+        key={selected ? evidenceKey(selected) : "closed"}
         evidence={selected}
         freshness={selected?.freshness}
         freshnessUnavailable={freshness.isError}

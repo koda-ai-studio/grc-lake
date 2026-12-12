@@ -137,6 +137,8 @@ export interface NormalizedEvent {
 export type EvidenceFreshnessStatus = "fresh" | "stale" | "expired" | "missing";
 
 export interface EvidenceFreshness {
+  source_account_id?: string;
+  tenant_id?: string;
   event_id: string;
   evidence_id: string;
   evidence_ref: string;
@@ -1418,6 +1420,7 @@ export interface GraphNode {
   binding_revision?: number;
   binding_record_hash?: string;
   source_account_id?: string;
+  asset_id?: string;
   observed_at?: string;
   collected_at?: string | null;
   freshness_evaluated_at?: string | null;
