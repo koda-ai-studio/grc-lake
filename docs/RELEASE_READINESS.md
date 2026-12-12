@@ -35,6 +35,18 @@ Listing the root [GRC Lake Readiness action](CI_GATE.md#readiness-summary-action
 GitHub Marketplace is a manual maintainer step after a release tag is published; the
 release workflow does not publish it.
 
+## 0.3.28 candidate
+
+This candidate includes bounded SDK cursor pagination and an evidence-accuracy
+fix for graph navigation and freshness when legacy event IDs repeat across
+source accounts or assets. Regression tests reproduced the wrong record and
+wrong freshness on 0.3.27 before the fix. This adds no mapping approval,
+live-provider qualification or production-capacity claim.
+
+0.3.27 remains the published release. Independent review, merge, exact-main CI,
+release image/runtime gates and published-artifact verification are required
+before tagging or describing 0.3.28 as published.
+
 ## 0.3.27 release
 
 Prepared on 2026-12-01 from merged source through #1263. This candidate includes

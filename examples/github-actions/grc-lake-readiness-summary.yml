@@ -1,4 +1,4 @@
-# Targets v0.3.27 (release candidate).
+# Targets v0.3.28 (release candidate).
 # Try the GRC Lake Readiness action with no deployment of your own.
 #
 # Copy into .github/workflows/ of any repository. The job installs GRC Lake on
@@ -35,7 +35,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install GRC Lake
-        run: pip install "grc-lake[server]==0.3.27"
+        run: pip install "grc-lake[server]==0.3.28"
 
       - name: Load the sample company
         run: grc-lake fixtures load --company golden --out "$RUNNER_TEMP/lake" --rebase-times
@@ -55,7 +55,7 @@ jobs:
 
       - name: GRC Lake readiness
         id: readiness
-        uses: koda-ai-studio/grc-lake@v0.3.27
+        uses: koda-ai-studio/grc-lake@v0.3.28
         with:
           grc-lake-url: ${{ env.GRC_LAKE_URL }}
           comment-on-pr: ${{ github.event_name == 'pull_request' }}

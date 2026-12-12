@@ -1,6 +1,6 @@
 # CI posture gate
 
-Versioned examples below target the v0.3.27 release candidate. Artifact verification and release templates are linked from [release readiness](RELEASE_READINESS.md).
+Versioned examples below target the v0.3.28 release candidate. Artifact verification and release templates are linked from [release readiness](RELEASE_READINESS.md).
 
 The posture gate is a GitHub Action that asks a GRC Lake deployment for its
 current posture and failing control tests, and fails the job when they cross
@@ -58,7 +58,7 @@ jobs:
     steps:
       - name: Evaluate GRC Lake posture
         id: gate
-        uses: koda-ai-studio/grc-lake/.github/actions/posture-gate@v0.3.27
+        uses: koda-ai-studio/grc-lake/.github/actions/posture-gate@v0.3.28
         with:
           grc-lake-url: ${{ secrets.GRC_LAKE_URL }}
           api-token: ${{ secrets.GRC_LAKE_API_TOKEN }}
@@ -149,7 +149,7 @@ jobs:
     steps:
       - name: GRC Lake readiness
         id: readiness
-        uses: koda-ai-studio/grc-lake@v0.3.27
+        uses: koda-ai-studio/grc-lake@v0.3.28
         with:
           grc-lake-url: ${{ secrets.GRC_LAKE_URL }}
           api-token: ${{ secrets.GRC_LAKE_API_TOKEN }}

@@ -3,7 +3,9 @@
 All notable GRC Lake changes are summarized here. Versions follow semver for the
 Python package, Helm chart, and bundled web console.
 
-## Unreleased
+## 0.3.28 - 2026-12-12
+
+- Add bounded synchronous and asynchronous SDK cursor traversal for controls, control tests, evidence, assets and violations. Reject malformed pages and repeated cursors; positional cursors do not pin a snapshot.
 
 - Preserve source-account and asset identity when opening graph evidence and matching freshness. Ambiguous evidence links require an explicit record selection instead of displaying another record.
 
