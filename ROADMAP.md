@@ -1,8 +1,8 @@
 # GRC Lake roadmap
 
-Status as of v0.3.26, checked **2026-11-02**; **v0.3.26 is published**.
-This patch improves graph navigation and assessment explanations, and adds
-training file-export presets.
+Status as of v0.3.27, checked **2026-12-12**; **v0.3.27 is published**.
+This release refreshes runtime dependencies and includes first-admin bootstrap,
+OIDC return paths, and collection-aware POC readiness.
 Deeper provider, safeguard-contract and capacity qualification remain below.
 Start with [current state and coverage](docs/CURRENT_STATE.md) for shipped paths
 and qualification boundaries. This roadmap describes remaining work, not promises
@@ -22,7 +22,7 @@ approval is implied by preparing this process.
 Releases 0.3.13 through 0.3.22 separated control-test posture from framework
 results, bounded graph layouts and reads, scoped evidence by provider and source
 account, and hardened transport and review-state validation. Published-artifact
-verification now covers v0.3.26 in the [publication receipt](docs/RELEASE_READINESS.md#verified-0326-publication).
+verification now covers v0.3.27 in the [publication receipt](docs/RELEASE_READINESS.md#verified-0327-publication).
 Provider depth, independent mapping review and measured capacity remain separate
 work below. Correctness, security, migration and supported-workflow regressions
 remain release blockers.
@@ -116,7 +116,7 @@ provider HA and production capacity remain unqualified by this audit.
 
 ## Release work
 
-v0.3.26 is published. The earlier 0.3.3 changes include dependency remediation,
+v0.3.27 is published. The earlier 0.3.3 changes include dependency remediation,
 authentication hardening, evidence eligibility, versioned CCF governance, exact
 lineage and frozen requirement-gap explanations. The console now exposes those
 gaps and record-level investigation, with bounded graph navigation and shared

@@ -1,9 +1,14 @@
 # Current state and coverage
 
-Release verification: **2026-11-02**. Latest published release checked: **v0.3.26**.
-See the [publication receipt](RELEASE_READINESS.md#verified-0326-publication) for artifact and runtime evidence.
+Release verification: **2026-12-12**. Latest published release checked: **v0.3.27**.
+See the [publication receipt](RELEASE_READINESS.md#verified-0327-publication) for artifact and runtime evidence.
 Changes on `main` or in a pull request can be newer than the published package. Check the [releases](https://github.com/koda-ai-studio/grc-lake/releases)
 and [changelog](../CHANGELOG.md) for the version you install.
+
+0.3.27 refreshes the published runtime dependencies. Both published image
+architectures passed the vulnerability policy on December 12, 2026; a fresh
+PyPI installation passed package, catalog, console and integrity checks.
+See the publication receipt for the exact artifacts and qualification limits.
 
 0.3.26 adds exact graph-record navigation, separate posture/CCF explanations, and
 KnowBe4/Absorb file-export presets. Published installation, upgrade, provenance
