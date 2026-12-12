@@ -37,6 +37,13 @@ Use `/api/v1/*` for external automation. Versioned responses always use:
 }
 ```
 
+The synchronous and asynchronous Python SDK clients validate the v1 envelope
+before returning data. An HTTP 200 login page, invalid JSON, unsupported API
+version, missing envelope fields, or errors in a success response raises
+`GrcLakeError` with code `invalid_response`. The exception retains the HTTP status
+without echoing the rejected body. Valid empty data remains valid; callers should
+handle this error as a failed read, not an empty assessment.
+
 List routes support:
 
 - `limit`: 1-1000, default 100; a value outside that range is a 400, not clamped
