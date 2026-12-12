@@ -772,7 +772,7 @@ def _snapshot_chain_rows_unlocked(
             payload = _verified_snapshot_payload(path, entry, include_payload=index in selected and not metadata_only)
             if index in selected:
                 if metadata_only:
-                    payload = {"evaluated_at": entry["evaluated_at"]}
+                    payload = {"evaluated_at": entry["evaluated_at"], "assessment_hash": entry["assessment_hash"]}
                 assert payload is not None
                 rows.append((_parse_iso(payload["evaluated_at"]), payload, path))
         except SnapshotIntegrityError:

@@ -22,7 +22,7 @@ def ready_environment(monkeypatch):
         "evidence_freshness": {"count": 1, "stale_count": 0},
     }
     monkeypatch.setattr(audit_readiness, "build_current_posture", lambda _: deepcopy(payload))
-    monkeypatch.setattr(audit_readiness, "read_jsonl", lambda *a, **kw: [{"result": "pass"}])
+    monkeypatch.setattr(audit_readiness, "iter_jsonl", lambda *a, **kw: [{"result": "pass"}])
     monkeypatch.setattr(audit_readiness, "build_ingestion_status", lambda _: {"summary": {"enabled_connectors": 1}})
     monkeypatch.setattr(audit_readiness.trust_share, "list_shares", lambda _: [{"role": "auditor"}])
     monkeypatch.setattr(audit_readiness.remediation, "list_evidence_requests", lambda *a, **kw: [])
