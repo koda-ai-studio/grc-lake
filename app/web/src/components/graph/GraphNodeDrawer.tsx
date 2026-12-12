@@ -111,11 +111,16 @@ function primaryHref(node: GraphNode): { href: string; label: string } | null {
     };
   }
   if (node.kind === "evidence" || node.kind === "evidence_type") {
+    const id = node.kind === "evidence" ? node.event_id : node.evidence_id;
+    const params = new URLSearchParams();
+    if (id) {
+      params.set("id", id);
+      if (node.source_account_id !== undefined)
+        params.set("account", node.source_account_id);
+      if (node.asset_id !== undefined) params.set("asset", node.asset_id);
+    }
     return {
-      href: recordHref(
-        "/evidence",
-        node.kind === "evidence" ? node.event_id : node.evidence_id,
-      ),
+      href: `/evidence${params.size ? `?${params}` : ""}`,
       label: "Open evidence room",
     };
   }

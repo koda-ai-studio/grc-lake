@@ -311,6 +311,7 @@ def _build_model(
             event_type=event.get("event_type"),
             control_ids=sorted(set(event.get("control_ids") or [])),
             evidence_id=event.get("event_id"),
+            asset_id=asset,
             evidence_ref=event.get("evidence_ref"),
             raw_sha256=event.get("raw_sha256"),
             collected_at=event.get("evidence_collected_at"),
