@@ -147,6 +147,7 @@ def test_postgres_recovery_uses_matching_client_major() -> None:
     recovery = next(i for i, step in enumerate(steps) if "tests/test_distributed_" in step.get("run", ""))
     setup = "\n".join(step.get("run", "") for step in steps[:recovery])
     assert f"postgresql-client-{major}" in setup
+    assert f"if [[ ! -x /usr/lib/postgresql/{major}/bin/pg_dump" in setup
     assert f'/usr/lib/postgresql/{major}/bin" >> "$GITHUB_PATH"' in setup
 
 
@@ -161,3 +162,25 @@ def test_ci_uv_version_matches_digest_pinned_container() -> None:
             for step in job.get("steps", []):
                 if step.get("uses", "").startswith("astral-sh/setup-uv@"):
                     assert step["with"]["version"] == version, workflow.name
+
+
+def test_browser_plan_has_headroom_for_build_and_install() -> None:
+    import json
+
+    import yaml
+    from tools.pytest_shard import assign_shards
+
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    count = len(jobs["e2e"]["strategy"]["matrix"]["shard"])
+    weights = json.loads((ROOT / "tools/ci_e2e_durations.json").read_text())
+    owners = assign_shards(weights, count)
+    assert max(sum(weights[name] for name in owners if owners[name] == shard) for shard in set(owners.values())) < 190
+
+
+def test_only_main_exports_shared_build_cache() -> None:
+    import yaml
+
+    job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["docker-build"]
+    build = next(step["with"] for step in job["steps"] if step.get("name") == "Build image (no push)")
+    assert build["cache-from"] == "type=gha"
+    assert build["cache-to"] == "${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}"
