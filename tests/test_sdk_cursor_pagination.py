@@ -197,3 +197,47 @@ def test_stopping_iteration_does_not_prefetch(asynchronous):
             assert next(rows) == {"id": 1}
             rows.close()
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("operation", ["page", "iterate"])
+@pytest.mark.parametrize(
+    "mode", ["early_end", "empty_more", "extra_cursor", "short_page", "wrong_start", "bool_offset", "oversized"]
+)
+def test_inconsistent_page_cannot_signal_completion(asynchronous, operation, mode):
+    body = page([{"id": 1}], None)
+    if mode == "empty_more":
+        body = page([], "cursor")
+    if mode == "extra_cursor":
+        body = page([{"id": 1}], "cursor", count=1)
+    if mode == "short_page":
+        body = page([{"id": 1}], "cursor")
+        body["meta"].update(offset=0, limit=2)
+    if mode == "wrong_start":
+        body["meta"]["offset"] = 2
+    if mode == "bool_offset":
+        body = page([], None, count=0)
+        body["meta"]["offset"] = False
+    if mode == "oversized":
+        body = page([{}, {}, {}], None)
+    with pytest.raises(GrcLakeError, match="invalid_response"):
+        invoke(lambda _: httpx.Response(200, json=body), asynchronous, operation, limit=2)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("offset", [None, 0, 2])
+def test_iterator_rejects_skipped_or_truncated_followup(asynchronous, offset):
+    first = page([{"id": 1}], "next")
+    last = page([{"id": 3}], None)
+    if offset is not None:
+        last["meta"]["offset"] = offset
+    pages = iter([first, last])
+    with pytest.raises(GrcLakeError):
+        invoke(lambda _: httpx.Response(200, json=next(pages)), asynchronous, "iterate", limit=1)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("operation", ["page", "iterate"])
+def test_resume_requires_position_to_verify_remaining_rows(asynchronous, operation):
+    with pytest.raises(GrcLakeError, match="invalid_response"):
+        invoke(lambda _: httpx.Response(200, json=page([{}], None)), asynchronous, operation, cursor="opaque")
