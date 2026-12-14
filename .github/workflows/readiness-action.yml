@@ -27,7 +27,7 @@ jobs:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.13" # keep in step with the Dockerfile uv image
+          version: "0.13.15" # keep in step with the Dockerfile uv image
           enable-cache: true
       - name: Install
         run: uv sync --frozen --extra server
