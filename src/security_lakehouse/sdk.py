@@ -167,7 +167,23 @@ def _collection_query(
     return _params(limit=limit, sort=sort, filter=filter, cursor=cursor)
 
 
-def _collection_page(response: httpx.Response) -> CollectionPage:
+def _page_position(page: CollectionPage, expected: int | None) -> int:
+    # A caller-supplied cursor is opaque. Use its reported offset when available.
+    start = page.meta.get("offset", expected)
+    if type(start) is not int or start < 0 or (expected is not None and start != expected):
+        raise _invalid_page()
+    end = start + len(page.data)
+    count = page.meta["count"]
+    if (page.data and end > count) or (end < count) != (page.next_cursor is not None):
+        raise _invalid_page()
+    return end
+
+
+def _invalid_page() -> GrcLakeError:
+    return GrcLakeError(200, [{"code": "invalid_response", "detail": "Invalid collection page metadata"}])
+
+
+def _collection_page(response: httpx.Response, limit: int, expected: int | None) -> tuple[CollectionPage, int]:
     body = _validated_envelope(response)
     data, meta = body["data"], body["meta"]
     cursor = meta.get("next_cursor")
@@ -180,11 +196,21 @@ def _collection_page(response: httpx.Response) -> CollectionPage:
         or meta["count"] < len(data)
         or type(meta.get("returned")) is not int
         or meta["returned"] != len(data)
-    ):
-        raise GrcLakeError(
-            response.status_code, [{"code": "invalid_response", "detail": "Invalid collection page metadata"}]
+        or len(data) > limit
+        or (cursor is not None and (not data or len(data) >= meta["count"]))
+        or (
+            "limit" in meta
+            and (
+                type(meta["limit"]) is not int
+                or not 1 <= meta["limit"] <= limit
+                or len(data) > meta["limit"]
+                or (cursor is not None and len(data) != meta["limit"])
+            )
         )
-    return CollectionPage(data=data, meta=dict(meta), next_cursor=cursor)
+    ):
+        raise _invalid_page()
+    page = CollectionPage(data=data, meta=dict(meta), next_cursor=cursor)
+    return page, _page_position(page, expected)
 
 
 def _pagination_error() -> GrcLakeError:
@@ -300,7 +326,7 @@ class GrcLakeClient:
         """Read controls, control-tests, evidence, assets or violations with cursor metadata."""
         params = _collection_query(resource, limit, cursor, sort, filter)
         response = self._client.get(f"/api/v1/{resource}", params=params)
-        return _collection_page(response)
+        return _collection_page(response, limit, 0 if cursor is None else None)[0]
 
     def iter_collection(
         self,
@@ -319,10 +345,12 @@ class GrcLakeClient:
         if type(max_pages) is not int or max_pages < 1:
             raise ValueError("max_pages must be a positive integer")
         filters = dict(filter) if filter is not None else None
-        _collection_query(resource, limit, cursor, sort, filters)
         seen = {cursor} if cursor is not None else set()
+        position = 0 if cursor is None else None
         for _ in range(max_pages):
-            page = self.get_collection_page(resource, limit=limit, cursor=cursor, sort=sort, filter=filters)
+            params = _collection_query(resource, limit, cursor, sort, filters)
+            response = self._client.get(f"/api/v1/{resource}", params=params)
+            page, position = _collection_page(response, limit, position)
             cursor = page.next_cursor
             if cursor is not None and cursor in seen:
                 raise _pagination_error()
@@ -603,7 +631,7 @@ class AsyncGrcLakeClient:
         """Read controls, control-tests, evidence, assets or violations with cursor metadata."""
         params = _collection_query(resource, limit, cursor, sort, filter)
         response = await self._client.get(f"/api/v1/{resource}", params=params)
-        return _collection_page(response)
+        return _collection_page(response, limit, 0 if cursor is None else None)[0]
 
     async def iter_collection(
         self,
@@ -622,10 +650,12 @@ class AsyncGrcLakeClient:
         if type(max_pages) is not int or max_pages < 1:
             raise ValueError("max_pages must be a positive integer")
         filters = dict(filter) if filter is not None else None
-        _collection_query(resource, limit, cursor, sort, filters)
         seen = {cursor} if cursor is not None else set()
+        position = 0 if cursor is None else None
         for _ in range(max_pages):
-            page = await self.get_collection_page(resource, limit=limit, cursor=cursor, sort=sort, filter=filters)
+            params = _collection_query(resource, limit, cursor, sort, filters)
+            response = await self._client.get(f"/api/v1/{resource}", params=params)
+            page, position = _collection_page(response, limit, position)
             cursor = page.next_cursor
             if cursor is not None and cursor in seen:
                 raise _pagination_error()
