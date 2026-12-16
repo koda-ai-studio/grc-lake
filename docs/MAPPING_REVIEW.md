@@ -7,6 +7,34 @@ relies on a mapping, someone has to confirm that the safeguard's evidence
 really answers that requirement. This page covers who can do that, what gets
 recorded, and how the result shows up in coverage.
 
+## Family evidence contract candidates
+
+The [review worksheet](reviews/family-contract-candidates.csv) pairs each
+untyped definition with one candidate asset class and two proposed evidence
+types. Both records would have to cover the same asset in the same source
+account. The names describe requested evidence. They do not establish that a
+collector produces it. The application never loads this worksheet.
+
+1. Run `grc-lake frameworks contracts` and join on `safeguard_id` and
+   `definition_digest`. Inspect the current objective, rule, affected mappings
+   and receipts. Stop if the digest differs.
+2. Check the full source text and version of **each** mapped requirement.
+   Determine whether both records establish the claim for the proposed
+   population and time window. Split the definition wherever scope or
+   evidence differs. For example, an MFA enforcement test cannot establish
+   periodic access recertification. A restore test alone cannot establish
+   service availability. Record missing source access as a blocker.
+3. Confirm the producer can distinguish observed settings, deviations, incomplete
+   reads and stale evidence. Check severity thresholds separately. For example,
+   the third-party risk rule requires high severity for an open finding to fail.
+4. Exercise a scoped import, a missing read and a contrary observation through
+   the pipeline before adoption. Obtain independent human review of revised
+   definitions and mapping fingerprints. Retain historical snapshots and
+   original receipts.
+
+The worksheet supplies no decisions. Until a contract is adopted, bindings to
+these definitions remain `not_evaluated`.
+
 ## Pending SOC 2 and ISO review
 
 The [SOC 2 and ISO review batches](reviews/SOC2_ISO_REVIEW.md) contain the pending
