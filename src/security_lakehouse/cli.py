@@ -331,6 +331,13 @@ def _parser() -> argparse.ArgumentParser:
     ingestion_plan.add_argument("--catalog", default=None, help="optional connector catalog JSON")
     ingestion_plan.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     ingestion_plan.set_defaults(func=_ingestion_plan)
+    model_config = ingestion_sub.add_parser(
+        "import-model-config", help="assess a local deployment configuration snapshot"
+    )
+    for flag in ("--report", "--tenant-id", "--out"):
+        model_config.add_argument(flag, required=True)
+    model_config.set_defaults(func=_ingestion_import_model_config)
+
     agent_bom_import = ingestion_sub.add_parser(
         "import-agent-bom", help="convert an Agent-Bom AI-BOM 1.0 report into canonical raw JSONL"
     )
@@ -1528,6 +1535,18 @@ def _ingestion_plan(args: argparse.Namespace) -> int:
     for p in plans:
         print(f"{p.connector_id:28} {p.velocity:18} {p.method:32} {p.freshness_slo:>6}")
         print(f"{'':28} └ {p.cost_note}")
+    return 0
+
+
+def _ingestion_import_model_config(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from security_lakehouse.model_config import import_model_config
+
+    try:
+        import_model_config(Path(args.report), Path(args.out), args.tenant_id)
+    except (ValueError, OSError, RecursionError):
+        raise SystemExit("Cannot import model configuration. Check the snapshot and use a new output path.") from None
     return 0
 
 
