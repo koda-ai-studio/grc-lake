@@ -438,8 +438,10 @@ jobs:
           enable-cache: true
       - name: Install PostgreSQL client matching the service
         run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-16
+          if [[ ! -x /usr/lib/postgresql/16/bin/pg_dump || ! -x /usr/lib/postgresql/16/bin/pg_restore || ! -x /usr/lib/postgresql/16/bin/psql ]]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
+          fi
           echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
       - name: Install
         run: uv sync --frozen --extra server --extra dev
@@ -518,7 +520,7 @@ jobs:
           provenance: false
           tags: grc-lake:ci
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
       - name: Check installed runtime dependencies
         run: bash tools/check_image_dependencies.sh grc-lake:ci
       # Keep findings without a vendor fix visible for vulnerability-age review.
@@ -598,7 +600,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download React bundle
