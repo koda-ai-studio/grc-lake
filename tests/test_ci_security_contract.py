@@ -165,8 +165,6 @@ def test_ci_uv_version_matches_digest_pinned_container() -> None:
 
 
 def test_browser_plan_has_headroom_for_build_and_install() -> None:
-    import json
-
     import yaml
     from tools.pytest_shard import assign_shards
 
