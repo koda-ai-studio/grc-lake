@@ -14,6 +14,10 @@ def add_repository_context(lake: Path, node, edge, identity, evidence_by_event) 
         entity = event.get("entity") or {}
         event_type = str(event.get("event_type") or "")
         repo = str(entity.get("asset_id") or "")
+        if repo and event.get("source") == "model-config" and event_type == "model.authentication_required":
+            from security_lakehouse.model_config import add_model_context
+
+            add_model_context(event, node, edge, identity)
         if not repo or not (event_type.startswith("repository.") or entity.get("asset_type") == "repository"):
             continue
         account, _ = source_asset_key({**event, "asset_id": repo})

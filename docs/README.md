@@ -94,6 +94,7 @@ check retained run evidence and link bounded connector qualification.
 | -------------------------------------------------------------------- | ------------------------------------------------------------- |
 | [Connectors](CONNECTORS.md)                                          | Connector catalog, release stages, and access model           |
 | [Agent-Bom report import](AGENT_BOM_IMPORT.md)                       | Offline scan findings, explicit bindings, and provenance      |
+| [Model deployment snapshots](MODEL_CONFIG.md)                        | Offline authentication, access, endpoint and TLS checks       |
 | [Adding connectors](ADDING_CONNECTORS.md)                            | Writing a connector adapter                                   |
 | [AWS connector architecture](aws-connector-architecture.md)          | How the AWS connector collects                                |
 | [Repository governance connector](REPO_GOVERNANCE_CONNECTOR.md)      | GitHub and GitLab governance and public repository audit      |
