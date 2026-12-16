@@ -3,33 +3,33 @@
   "sources": {
     "soc2": {
       "official_source_url": "https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022",
-      "observed_sha256": "c5135ab8c32045200ce8f5d88308d6c2ca4601d2f8ce54f254b6c91d03366077",
-      "pulled_at": "2026-12-07T19:31:23.701167Z"
+      "observed_sha256": "ed0eff6fd14d54866403a0b456ddd4791532a5398b827d285058fc67d1a0aa1a",
+      "pulled_at": "2026-12-15T01:43:12.160195Z"
     },
     "nist-ai-rmf": {
       "official_source_url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-ai-rmf-10",
-      "observed_sha256": "9bb5f6a157a54933e89248fc8d4d508ea3b1d88a213d0679cef764384d6d0386",
-      "pulled_at": "2026-12-07T19:31:24.347967Z"
+      "observed_sha256": "bb32b16ed80994aa2fbe0873875dd58977f59a055596a0c3e759187f0785b77e",
+      "pulled_at": "2026-12-15T01:43:12.252607Z"
     },
     "fedramp-moderate": {
       "official_source_url": "https://csrc.nist.gov/publications/detail/sp/800-53b/final",
-      "observed_sha256": "05ce816615bd722a930b6118b3cb1ea98907a2eb87c566765688c8630af777a7",
-      "pulled_at": "2026-12-07T19:31:39.087510Z"
+      "observed_sha256": "413bd6d67d25bcd17077327d0d5fd7f03e98f906c7c485b276eb1df7cfb78712",
+      "pulled_at": "2026-12-15T01:44:15.642003Z"
     },
     "nist-800-53-rev5": {
       "official_source_url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
-      "observed_sha256": "e6010857e1988497ad0b2f782324e1c847bab63a7aaf18a1bb6cfd6ee0c667eb",
-      "pulled_at": "2026-12-07T19:31:39.663361Z"
+      "observed_sha256": "9515e8b5d0db6d55ebcd6dba82ef3629b906a7e22ba87b03a96ddf6e9567238c",
+      "pulled_at": "2026-12-15T01:44:16.026833Z"
     },
     "nist-rmf-800-37r2": {
       "official_source_url": "https://csrc.nist.gov/pubs/sp/800/37/r2/final",
-      "observed_sha256": "67aed60d2dd3eacdf7ef2a379db81ab4edefc94cad90404811ff15ed0bede203",
-      "pulled_at": "2026-12-07T19:31:39.898554Z"
+      "observed_sha256": "508b0af742fc9e039f548936ac5f5b4af5c8accb61a68d925823485538a17bf6",
+      "pulled_at": "2026-12-15T01:44:16.090280Z"
     },
     "pci-dss-v4": {
       "official_source_url": "https://www.pcisecuritystandards.org/document_library/?category=pcidss",
-      "observed_sha256": "e9b5d522713d8c0361f5ba1ab53d0eb4052e51ec688e69d06b87659f4c84cf39",
-      "pulled_at": "2026-12-07T19:31:54.906827Z"
+      "observed_sha256": "7969b7d68ec9ca853893226b0d88e1fcb689b3a7e8f5d6bd79bca8b6b7e10211",
+      "pulled_at": "2026-12-15T01:44:31.103963Z"
     },
     "gdpr-2016-679": {
       "official_source_url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
@@ -43,23 +43,23 @@
     },
     "cis_aws": {
       "official_source_url": "https://www.cisecurity.org/benchmark/amazon_web_services",
-      "observed_sha256": "a6553eb8352311fba01ad454f5d0a5e78cb84d1b807ad23e534ccd7ca252a474",
-      "pulled_at": "2026-12-07T19:32:10.097565Z"
+      "observed_sha256": "f81f8ca4770d56924de69a78d4397ee90f2c2b571f82dbd1f5775ce0e4c1bbf7",
+      "pulled_at": "2026-12-15T01:44:31.924821Z"
     },
     "cis-controls-v8.1": {
       "official_source_url": "https://www.cisecurity.org/controls/v8-1",
-      "observed_sha256": "54f98e0826b315143b8e7764f6be1e35c786142275494bc7d2d89e5a7ccc0e6e",
-      "pulled_at": "2026-12-07T19:32:10.177297Z"
+      "observed_sha256": "4dc1418aa510527e613d90cc2e3bb1e2737c173f44918955b162e46b2f087061",
+      "pulled_at": "2026-12-15T01:44:31.979812Z"
     },
     "nist-csf-2.0": {
       "official_source_url": "https://www.nist.gov/cyberframework",
-      "observed_sha256": "3ca952e938aa9a723e62f2fdf1672b3646e338a2d233d59bd0d7d6adba4aa4cb",
-      "pulled_at": "2026-12-07T19:32:10.221298Z"
+      "observed_sha256": "562eb7b7d453bf92b3ac2fbd306085174eab87c7653d93cc173d206f0349ec56",
+      "pulled_at": "2026-12-15T01:44:32.109788Z"
     },
     "nist-800-171-rev3": {
       "official_source_url": "https://csrc.nist.gov/pubs/sp/800/171/r3/final",
-      "observed_sha256": "a4de68270f1bd7b8eab2e61478ca1f0513adc58814950dda48f2e06719fe5076",
-      "pulled_at": "2026-12-07T19:32:25.473697Z"
+      "observed_sha256": "ff51a0ec59e3c3a6172583da4748b3e9ac4407424e56495986daafd6f8e83ae1",
+      "pulled_at": "2026-12-15T01:45:30.667915Z"
     },
     "nis2-2022-2555": {
       "official_source_url": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
@@ -73,8 +73,8 @@
     },
     "soc1": {
       "official_source_url": "https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2",
-      "observed_sha256": "66f85c666fac818f9a345805ee465a3d50f0696ffbc0d6217be695ea2a5a18b1",
-      "pulled_at": "2026-12-07T19:33:09.243285Z"
+      "observed_sha256": "38113ec91147b9e3a586c7f3537b90fe44a9d964591ee1e5f83b510e116b99e1",
+      "pulled_at": "2026-12-15T01:45:31.136598Z"
     },
     "fedramp-ksi-2026": {
       "official_source_url": "https://raw.githubusercontent.com/FedRAMP/rules/a89d78477ddea98dc57eca24f5007794c2b4eeb6/fedramp-consolidated-rules.json",
