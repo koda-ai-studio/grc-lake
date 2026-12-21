@@ -142,7 +142,7 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.15" # keep in step with the Dockerfile uv image
+          version: "0.14.0" # keep in step with the Dockerfile uv image
 
       # The console is gitignored and declared as package data. Building it
       # before packaging is what keeps the published wheel from being silently
@@ -481,7 +481,7 @@ jobs:
         with:
           name: helm-chart
           path: charts
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body_path: release-notes.md
           fail_on_unmatched_files: true
