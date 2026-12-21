@@ -12,7 +12,7 @@
 # Base images are pinned by multi-arch index digest to prevent silent tag
 # changes. Dependabot updates those pins; runtime package versions are tracked
 # separately in tools/runtime-packages.txt. uv also uses its official digest.
-FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # Signed runtime packages --------------------------------------------
 FROM cgr.dev/chainguard/wolfi-base:latest@sha256:256c88bb066424045021090932d50be93c8e3f2ce3586707702a401b146f3e43 AS runtime-system
@@ -25,7 +25,7 @@ RUN apk add --root /runtime-root --initdb --no-scripts --no-cache \
 
 # Use the same interpreter and native libraries for building and running.
 FROM runtime-system AS python-base
-RUN apk add --no-cache libcrypt1-2.44=2.44-r30 $(cat /tmp/runtime-packages.txt) \
+RUN apk add --no-cache libcrypt1-2.44=2.44-r38 $(cat /tmp/runtime-packages.txt) \
   && mkdir -p /usr/local/bin \
   && ln -s /usr/bin/python3.14 /usr/local/bin/python
 
