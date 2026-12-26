@@ -1,0 +1,41 @@
+"""Locked dependencies stay at or above the releases that fix reachable advisories."""
+
+from __future__ import annotations
+
+import json
+import tomllib
+from pathlib import Path
+
+from packaging.requirements import Requirement
+from packaging.version import Version
+
+ROOT = Path(__file__).parents[1]
+
+
+def test_snowflake_connector_excludes_write_pandas_identifier_injection() -> None:
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    [locked] = [p["version"] for p in lock["package"] if p["name"] == "snowflake-connector-python"]
+    assert Version(locked) >= Version("5.2.0")
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    declared = [
+        requirement
+        for group in project["optional-dependencies"].values()
+        for requirement in map(Requirement, group)
+        if requirement.name == "snowflake-connector-python"
+    ]
+    assert declared
+    for requirement in declared:
+        assert not requirement.specifier.contains("5.1.0")
+        assert not requirement.specifier.contains("4.7.1")
+
+
+def test_console_selector_parser_excludes_quadratic_parsing() -> None:
+    lock = json.loads((ROOT / "app/web/package-lock.json").read_text(encoding="utf-8"))
+    versions = {
+        package["version"]
+        for path, package in lock["packages"].items()
+        if path.endswith("node_modules/postcss-selector-parser")
+    }
+    assert versions
+    assert all(Version(version) >= Version("7.1.8") for version in versions)

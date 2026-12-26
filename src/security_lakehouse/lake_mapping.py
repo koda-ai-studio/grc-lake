@@ -1049,6 +1049,32 @@ def capture_mapping_stats() -> Iterator[list[dict[str, Any]]]:
         _PREVIEW_SINK.reset(token)
 
 
+def unevaluable_safeguards(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Safeguard bindings the CCF evaluator will leave ``not_evaluated`` whatever the row's outcome."""
+    from security_lakehouse.ccf_evaluation import EVIDENCE_TYPE_MISMATCH_REASON, NO_EVIDENCE_CONTRACT_REASON
+    from security_lakehouse.evidence_types import expand_evidence_types
+    from security_lakehouse.safeguards import load_safeguards
+
+    contracts = {
+        str(row["safeguard_id"]): set(row.get("required_evidence_types") or [])
+        for row in load_safeguards()["safeguards"]
+    }
+    rejected: dict[str, list[str]] = {}
+    for event in events:
+        for safeguard_id in event.get("safeguard_ids", []):
+            if contracts[safeguard_id].isdisjoint(expand_evidence_types(event["event_type"])):
+                rejected.setdefault(safeguard_id, []).append(event["event_type"])
+    return [
+        {
+            "safeguard_id": safeguard_id,
+            "event_types": sorted(set(event_types)),
+            "bound_events": len(event_types),
+            "reason": EVIDENCE_TYPE_MISMATCH_REASON if contracts[safeguard_id] else NO_EVIDENCE_CONTRACT_REASON,
+        }
+        for safeguard_id, event_types in sorted(rejected.items())
+    ]
+
+
 class MappedRowsError(RuntimeError):
     """Every fetched row failed to map: the spec almost certainly does not match the table."""
 

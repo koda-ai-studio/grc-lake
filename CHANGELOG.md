@@ -3,6 +3,11 @@
 All notable GRC Lake changes are summarized here. Versions follow semver for the
 Python package, Helm chart, and bundled web console.
 
+## Unreleased
+
+- Report safeguard bindings the CCF evaluator cannot judge in `lake map --dry-run` as `unevaluable_safeguards`, and document that the OCSF presets' four bound safeguards have no evidence contract and therefore stay `not_evaluated`.
+- Require snowflake-connector-python 5.2.0 to exclude the `write_pandas` identifier injection in GHSA-wfjf-896m-7r59, and update the console build's postcss-selector-parser to 7.1.8.
+
 ## 0.3.28 - 2026-12-12
 
 - Add bounded synchronous and asynchronous SDK cursor traversal for controls, control tests, evidence, assets and violations. Reject malformed pages and repeated cursors; positional cursors do not pin a snapshot.

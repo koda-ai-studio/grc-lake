@@ -213,3 +213,93 @@ def test_connector_preview_exits_partial_when_read_budget_hides_rows(tmp_path, c
     assert report["mapped_count"] == 20
     assert report["errors"] == []
     assert not (lake / CONNECTOR_RAW_FILE).exists()
+
+
+def _ocsf_sample(tmp_path: Path, row: dict) -> Path:
+    path = tmp_path / "rows.json"
+    path.write_text(json.dumps([row]), encoding="utf-8")
+    return path
+
+
+def _mfa_sign_in() -> dict:
+    return {
+        "class_uid": 3002,
+        "metadata": {"uid": "login-1", "version": "1.1.0"},
+        "time": 1767225600000,
+        "time_dt": "2026-01-01T00:00:00Z",
+        "activity_id": 1,
+        "status_id": 1,
+        "is_mfa": True,
+        "user": {"uid": "u-1", "name": "alice@example.com"},
+        "cloud": {"account": {"uid": "111122223333"}},
+        "src_endpoint": {"ip": "192.0.2.10"},
+    }
+
+
+def test_dry_run_names_bindings_the_ccf_cannot_evaluate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, report = _run(
+        capsys,
+        "lake",
+        "map",
+        "--preset",
+        "ocsf/authentication",
+        "--input",
+        str(_ocsf_sample(tmp_path, _mfa_sign_in())),
+        "--limit",
+        "0",
+        "--dry-run",
+    )
+    assert code == 0
+    assert report["preview"] == []
+    assert report["unevaluable_safeguards"] == [
+        {
+            "safeguard_id": "SG-IDENTITY-001",
+            "event_types": ["ocsf.authentication"],
+            "bound_events": 1,
+            "reason": "The safeguard has no declared evidence-type contract.",
+        }
+    ]
+
+
+def test_dry_run_reason_matches_the_published_ccf_assessment(tmp_path: Path) -> None:
+    from security_lakehouse.generations import active_generation
+    from security_lakehouse.lake_mapping import map_rows, resolve_mapping_ref, unevaluable_safeguards
+    from security_lakehouse.pipeline import run_pipeline
+
+    spec = resolve_mapping_ref({"preset": "ocsf/authentication", "source": {"table": "t"}})
+    events = map_rows(spec, [_mfa_sign_in()], tenant_id="t1").events
+    raw = tmp_path / "raw.jsonl"
+    raw.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+    run_pipeline(raw, tmp_path / "lake", tenant_id="t1")
+    generation = active_generation(tmp_path / "lake") or tmp_path / "lake"
+    assessment = json.loads((generation / "gold" / "ccf_assessment.json").read_text(encoding="utf-8"))
+    [asset] = assessment["asset_results"]
+    [warning] = unevaluable_safeguards(events)
+    assert asset["status"] == "not_evaluated"
+    assert (asset["safeguard_id"], asset["reasons"]) == (warning["safeguard_id"], [warning["reason"]])
+
+
+def test_bindings_outside_a_declared_contract_are_reported() -> None:
+    from security_lakehouse.lake_mapping import unevaluable_safeguards
+
+    def event(event_type: str) -> dict:
+        return {"event_type": event_type, "safeguard_ids": ["SG-ENDPOINTENCRYPTION-001"]}
+
+    from security_lakehouse.safeguards import load_safeguards
+
+    [safeguard] = [
+        item for item in load_safeguards()["safeguards"] if item["safeguard_id"] == "SG-ENDPOINTENCRYPTION-001"
+    ]
+    accepted = safeguard["required_evidence_types"][0]
+    assert unevaluable_safeguards([event(accepted)]) == []
+    [warning] = unevaluable_safeguards([event(accepted), event("ocsf.device_inventory")])
+    assert warning["event_types"] == ["ocsf.device_inventory"]
+    assert warning["bound_events"] == 1
+    assert warning["reason"] == "Bound evidence does not match the safeguard evidence types."
+
+
+def test_provider_aliases_that_satisfy_a_contract_are_not_reported() -> None:
+    from security_lakehouse.lake_mapping import unevaluable_safeguards
+
+    event = {"event_type": "intune.device.encryption", "safeguard_ids": ["SG-ENDPOINTENCRYPTION-001"]}
+    assert unevaluable_safeguards([event]) == []

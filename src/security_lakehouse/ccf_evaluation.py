@@ -19,7 +19,9 @@ from security_lakehouse.vocabulary import ControlVerdict
 
 __all__ = [
     "EVALUATION_VERSION",
+    "EVIDENCE_TYPE_MISMATCH_REASON",
     "INVALID_ASSET_TYPE_REASON",
+    "NO_EVIDENCE_CONTRACT_REASON",
     "binding_applies",
     "evaluate_safeguards",
     "framework_provider_sources",
@@ -28,6 +30,8 @@ __all__ = [
 EVALUATION_VERSION = "trustops.ccf_evaluation.v2"
 
 INVALID_ASSET_TYPE_REASON = "The asset type does not establish safeguard applicability."
+NO_EVIDENCE_CONTRACT_REASON = "The safeguard has no declared evidence-type contract."
+EVIDENCE_TYPE_MISMATCH_REASON = "Bound evidence does not match the safeguard evidence types."
 COLLECTION_SCOPE = "collection_scope"
 
 
@@ -63,14 +67,14 @@ def _bound_verdict(
 ) -> tuple[str, list[str]]:
     required = set(definition.get("required_evidence_types") or [])
     if not required:
-        return ControlVerdict.NOT_EVALUATED.value, ["The safeguard has no declared evidence-type contract."]
+        return ControlVerdict.NOT_EVALUATED.value, [NO_EVIDENCE_CONTRACT_REASON]
     matching = [
         row
         for row in rows
         if required.intersection(freshness[(str(row.get("tenant_id", "")), str(row["event_id"]))]["evidence_types"])
     ]
     if not matching:
-        return ControlVerdict.NOT_EVALUATED.value, ["Bound evidence does not match the safeguard evidence types."]
+        return ControlVerdict.NOT_EVALUATED.value, [EVIDENCE_TYPE_MISMATCH_REASON]
     records = [freshness[(str(row.get("tenant_id", "")), str(row["event_id"]))] for row in matching]
     stale = current_evidence_is_stale(records, required_types=sorted(required))
     verdict = evaluate_evidence_verdict(safeguard_id, matching, definition["evaluation_rule"], stale=stale)

@@ -1445,6 +1445,7 @@ def _lake_map(args: argparse.Namespace) -> int:
         "mapped_count": len(result.events),
         "filtered": result.filtered,
         "errors": result.errors,
+        "unevaluable_safeguards": lm.unevaluable_safeguards(result.events),
         "preview": result.events[: args.limit],
     }
     print(json.dumps(report, indent=2, sort_keys=True, default=str))
@@ -1493,6 +1494,7 @@ def _lake_map_connector(args: argparse.Namespace) -> int:
         "mapped_count": len(events),
         "filtered": sum(item["filtered"] for item in stats),
         "errors": errors,
+        "unevaluable_safeguards": lm.unevaluable_safeguards(events),
         "preview": events[: args.limit],
     }
     print(json.dumps(report, indent=2, sort_keys=True, default=str))

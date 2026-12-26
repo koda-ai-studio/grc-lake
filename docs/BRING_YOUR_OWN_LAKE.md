@@ -418,6 +418,16 @@ Some presets bind specific events to
 from each safeguard's reviewed crosswalk, not from the preset's control hints.
 The binding asserts only what the event shows:
 
+> **Current limit:** the four safeguards bound below declare no
+> `required_evidence_types`, so the CCF evaluator reports `not_evaluated` for
+> them whatever the event outcome, including an open critical finding. The
+> outcome column is the evidence status recorded on the row, which still
+> drives the control tests named in the row's control hints. A maintainer must define and review each evidence
+> contract before these bindings can produce a safeguard verdict
+> ([#1181](https://github.com/koda-ai-studio/grc-lake/issues/1181)). List the
+> affected safeguards with `grc-lake frameworks contracts`, or check your own rows
+> with `lake map --dry-run`, which reports them in `unevaluable_safeguards`.
+
 | Preset                       | Rule                       | When (OCSF 1.1.0)                                                      | Outcome                            | Safeguard                        |
 | ---------------------------- | -------------------------- | ---------------------------------------------------------------------- | ---------------------------------- | -------------------------------- |
 | `ocsf/authentication`        | `mfa_sign_in`              | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` true            | `pass`                             | `SG-IDENTITY-001`                |
@@ -432,8 +442,8 @@ preset's control hints, and bind no safeguard. That includes failed sign-ins,
 logons with no `is_mfa` value, logoffs, failed grants, other account lifecycle
 changes, group removals and creations, all API activity, all detection findings,
 and findings on resource types the rules do not list.
-A failed sign-in records an attempt, not a failed control. A user passes only
-when every retained successful logon for that user used MFA. That does not show
+A failed sign-in records an attempt, not a failed control. Once the evidence
+contract is reviewed, a user passes only when every retained successful logon for that user used MFA. That does not show
 MFA is enforced on paths the source never recorded. One successful logon
 without MFA fails the user. A privilege grant shows that
 access changed. It does not show whether the change was authorized, so it
