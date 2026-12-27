@@ -236,6 +236,62 @@ def _outcome(event: dict[str, Any]) -> tuple[str, list[str], str | None]:
     return event["status"], event.get("safeguard_ids", []), event["attributes"].get("mapping_rule")
 
 
+def _cloudtrail_console_login(**changes: Any) -> dict[str, Any]:
+    """The columns OCSF's published CloudTrail 1.1.0 mapping fills for ConsoleLogin.
+
+    https://github.com/ocsf/examples/tree/main/mappings/markdown/AWS/v1.1.0/CloudTrail/Authentication
+    It writes ``status`` without ``status_id`` and the account only under ``actor.user``.
+    """
+    arn = "arn:aws:iam::111122223333:user/example"
+    row: dict[str, Any] = {
+        "activity_id": 1,
+        "actor": {"user": {"account": {"uid": "111122223333"}, "name": "example", "uid": arn}},
+        "class_uid": 3002,
+        "cloud": {"provider": "AWS", "region": "us-east-1"},
+        "is_mfa": True,
+        "metadata": {"product": {"name": "CloudTrail"}, "uid": "example-event", "version": "1.1.0"},
+        "severity_id": 1,
+        "src_endpoint": {"ip": "192.0.2.0"},
+        "status": "Success",
+        "time": 1699633474000,
+        "time_dt": "2023-11-10T16:24:34Z",
+        "user": {"uid": arn},
+    }
+    return row | changes
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, "pass"),
+        ({"is_mfa": False}, "open"),
+        ({"is_mfa": None}, "observed"),
+        ({"status": "Failure"}, "observed"),
+        ({"status": None}, "observed"),
+        ({"status_id": 0}, "observed"),
+        ({"status_id": 2}, "observed"),
+        ({"activity_id": 2}, "observed"),
+    ],
+)
+def test_cloudtrail_console_login_without_status_id_reaches_the_supported_outcome(
+    changes: dict[str, Any], expected: str
+) -> None:
+    result = map_rows(_preset("ocsf/authentication"), [_cloudtrail_console_login(**changes)])
+    assert result.errors == []
+    [event] = result.events
+    assert event["status"] == expected
+    assert event["tenant_id"] == "111122223333"
+
+
+def test_sign_in_account_prefers_the_event_account_and_is_never_guessed() -> None:
+    spec = _preset("ocsf/authentication")
+    [event] = map_rows(spec, [_cloudtrail_console_login(cloud={"account": {"uid": "444455556666"}})]).events
+    assert event["tenant_id"] == "444455556666"
+    unknown = map_rows(spec, [_cloudtrail_console_login(actor={"user": {"name": "example"}})])
+    assert unknown.events == []
+    assert unknown.errors == [{"row": 1, "error": "fields.source_account_id: no value"}]
+
+
 def test_authentication_rules_judge_only_successful_logons_by_mfa() -> None:
     events = _mapped("ocsf/authentication")
     assert {key: _outcome(event) for key, event in events.items()} == {
@@ -376,7 +432,7 @@ def test_preset_rules_bind_catalog_safeguards_that_apply_to_the_asset_type() -> 
                 for member in safeguards[safeguard_id]["satisfies"]
             }
             assert set(controls) <= members, (name, rule["name"], set(controls) - members)
-    assert bound == 10
+    assert bound == 14
 
 
 @pytest.mark.parametrize(
@@ -671,7 +727,12 @@ def test_partial_ocsf_mapping_blocks_pass_and_records_a_safe_gap(
 def test_every_ocsf_preset_requires_an_explicit_source_scope(preset: str) -> None:
     spec = _preset(preset)
     expected = "cloud.account_uid" if preset == "ocsf/security_finding" else "cloud.account.uid"
-    assert spec.fields["source_account_id"].column == expected
+    scope = spec.fields["source_account_id"]
+    if preset == "ocsf/authentication":
+        assert [item.column for item in scope.coalesce] == [expected, "user.account.uid", "actor.user.account.uid"]
+        assert not any(item.const for item in scope.coalesce)
+    else:
+        assert scope.column == expected
     assert "cloud" in spec.top_level_columns()
 
 
