@@ -39,3 +39,11 @@ def test_console_selector_parser_excludes_quadratic_parsing() -> None:
     }
     assert versions
     assert all(Version(version) >= Version("7.1.8") for version in versions)
+
+
+def test_runtime_python_package_includes_the_cve_2026_147483_fix() -> None:
+    pins = dict(
+        line.split("=", 1) for line in (ROOT / "tools/runtime-packages.txt").read_text(encoding="utf-8").splitlines()
+    )
+    snapshot = pins["python-3.14-base"].split("_git", 1)[1].split("-r", 1)[0]
+    assert snapshot >= "20261216"

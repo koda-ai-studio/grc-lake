@@ -221,7 +221,7 @@ def _ocsf_sample(tmp_path: Path, row: dict) -> Path:
     return path
 
 
-def _mfa_sign_in() -> dict:
+def _ocsf_logon_row() -> dict:
     return {
         "class_uid": 3002,
         "metadata": {"uid": "login-1", "version": "1.1.0"},
@@ -244,7 +244,7 @@ def test_dry_run_names_bindings_the_ccf_cannot_evaluate(tmp_path: Path, capsys: 
         "--preset",
         "ocsf/authentication",
         "--input",
-        str(_ocsf_sample(tmp_path, _mfa_sign_in())),
+        str(_ocsf_sample(tmp_path, _ocsf_logon_row())),
         "--limit",
         "0",
         "--dry-run",
@@ -267,7 +267,7 @@ def test_dry_run_reason_matches_the_published_ccf_assessment(tmp_path: Path) -> 
     from security_lakehouse.pipeline import run_pipeline
 
     spec = resolve_mapping_ref({"preset": "ocsf/authentication", "source": {"table": "t"}})
-    events = map_rows(spec, [_mfa_sign_in()], tenant_id="t1").events
+    events = map_rows(spec, [_ocsf_logon_row()], tenant_id="t1").events
     raw = tmp_path / "raw.jsonl"
     raw.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
     run_pipeline(raw, tmp_path / "lake", tenant_id="t1")
