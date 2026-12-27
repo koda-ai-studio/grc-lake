@@ -13,7 +13,7 @@ for (const width of [390, 1440]) {
       );
       await page.goto("/console/graph/");
       const nodes = page.locator(".react-flow__node");
-      await expect(nodes).toHaveCount(20);
+      await expect(nodes).toHaveCount(22);
       const mode = page.getByRole("group", { name: "Graph reading mode" });
       await mode
         .getByRole("button", { name: "Readable view", exact: true })
@@ -41,8 +41,8 @@ for (const width of [390, 1440]) {
       const card = (await root.boundingBox())!;
       expect(card.x).toBeGreaterThanOrEqual(canvas.x);
       expect(card.x + card.width).toBeLessThanOrEqual(canvas.x + canvas.width);
-      await expect(nodes).toHaveCount(20);
-      await expect(page.locator(".react-flow__edge-path")).toHaveCount(20);
+      await expect(nodes).toHaveCount(22);
+      await expect(page.locator(".react-flow__edge-path")).toHaveCount(22);
       await expect(page.getByTestId("graph-overflow-hint")).toBeVisible();
       await page.screenshot({
         path: testInfo.outputPath("readable.png"),
