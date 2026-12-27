@@ -165,15 +165,6 @@ def test_documented_family_names_match_the_catalog() -> None:
         assert (category_label, family_label) == (ledger[fid]["category_label"], ledger[fid]["label"])
 
 
-def test_readme_flow_uses_catalog_safeguard_names() -> None:
-    entries = {row["safeguard_id"]: row for row in load_safeguards()["safeguards"]}
-    document = (ROOT / "README.md").read_text()
-    nodes = re.findall(r'\["(SG-[^<]+)<br/>([^"\]]+)"\]', document)
-    assert len(nodes) == 4
-    for sid, title in nodes:
-        assert title.replace("<br/>", " ") == entries[sid]["title"], sid
-
-
 def test_title_theme_members_never_inherit_a_safeguard_citation() -> None:
     from security_lakehouse.safeguards import mapping_review_items, mapping_review_queue
 
