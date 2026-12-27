@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "name": "ocsf_authentication",
-  "description": "OCSF Authentication (class_uid 3002), OCSF 1.1.0 (Amazon Security Lake source version 2). Sign-in evidence for access-control and authentication controls. A successful Logon passes SG-IDENTITY-001 when is_mfa is true and is open when it is false; failed or unknown sign-ins stay observations.",
+  "description": "OCSF Authentication (class_uid 3002), OCSF 1.1.0 (Amazon Security Lake source version 2). Sign-in evidence for access-control and authentication controls. A successful Logon passes SG-IDENTITY-001 when is_mfa is true and is open when it is false; failed or unknown sign-ins stay observations. Without a status_id, only status 'Success' counts as successful, as CloudTrail writes it.",
   "source": {
     "table": "ocsf_table",
     "incremental": true,
@@ -78,7 +78,17 @@
       ]
     },
     "source_account_id": {
-      "column": "cloud.account.uid"
+      "coalesce": [
+        {
+          "column": "cloud.account.uid"
+        },
+        {
+          "column": "user.account.uid"
+        },
+        {
+          "column": "actor.user.account.uid"
+        }
+      ]
     }
   },
   "rules": [
@@ -117,6 +127,61 @@
           "column": "status_id",
           "op": "eq",
           "value": 1
+        },
+        {
+          "column": "is_mfa",
+          "op": "eq",
+          "value": false
+        }
+      ],
+      "status": "open",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.1", "ISO27001-A.8.5", "NIST-800-53-IA-2"],
+      "safeguard_ids": ["SG-IDENTITY-001", "SG-MFASIGNIN-001"]
+    },
+    {
+      "name": "mfa_sign_in_status_text",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "column": "status_id",
+          "op": "is_null"
+        },
+        {
+          "column": "status",
+          "op": "eq",
+          "value": "Success"
+        },
+        {
+          "column": "is_mfa",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "status": "pass",
+      "controls": ["SOC2-CC6.1", "ISO27001-A.8.5", "NIST-800-53-IA-2"],
+      "safeguard_ids": ["SG-IDENTITY-001", "SG-MFASIGNIN-001"]
+    },
+    {
+      "name": "sign_in_without_mfa_status_text",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "column": "status_id",
+          "op": "is_null"
+        },
+        {
+          "column": "status",
+          "op": "eq",
+          "value": "Success"
         },
         {
           "column": "is_mfa",

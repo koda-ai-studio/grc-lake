@@ -335,6 +335,14 @@ trusted account/organization identifier in the input. For a verified single-scop
 table, an expanded spec may use a constant instead. Never substitute a shared
 `unknown` scope. Missing scope is a mapping error.
 
+The published [CloudTrail to OCSF 1.1.0 mapping](https://github.com/ocsf/examples/tree/main/mappings/markdown/AWS/v1.1.0/CloudTrail)
+lists no `cloud.account.uid`. For sign-ins, `ocsf/authentication` then uses
+`user.account.uid`, or `actor.user.account.uid`, which that mapping does fill.
+API Activity and Account Change have no such fallback, because the actor can
+belong to a different account than the one that changed. If your table lacks
+`cloud.account.uid`, those rows are mapping errors until you override
+`fields.source_account_id` with the account that recorded the event.
+
 Assessed users, groups and resources must have their own identifiers. A cloud
 account is not a fallback user or resource. Missing subjects are mapping errors,
 which cannot produce a passing result through partial collection.
@@ -444,6 +452,9 @@ preset's control hints, and bind no safeguard. That includes failed sign-ins,
 logons with no `is_mfa` value, logoffs, failed grants, other account lifecycle
 changes, group removals and creations, all API activity, all detection findings,
 and findings on resource types the rules do not list.
+When a sign-in has no `status_id`, as in the published CloudTrail mapping, the
+`mfa_sign_in_status_text` and `sign_in_without_mfa_status_text` rules apply the
+same outcomes to `status` `Success`. A `status_id` that is present always decides.
 A failed sign-in records an attempt, not a failed control. Once the evidence
 contract is reviewed, a user passes only when every retained successful logon for that user used MFA. That does not show
 MFA is enforced on paths the source never recorded. One successful logon
