@@ -149,18 +149,18 @@ this generated copy so its standalone Docker build needs only `app/web/`.
 | Governance and risk            | Risk management                | `risk-management`           |         71 | RA, CA, PM              | 18           |
 | Identity and access management | Access review                  | `access-review`             |          2 | AC                      | 5, 6         |
 | Identity and access management | Authentication and MFA         | `authentication`            |         32 | IA, AC                  | 5, 6         |
-| Identity and access management | Identity and access management | `identity`                  |        141 | AC, IA                  | 5, 6         |
+| Identity and access management | Identity and access management | `identity`                  |        143 | AC, IA                  | 5, 6         |
 | Identity and access management | Identity lifecycle             | `identity-lifecycle`        |         15 | IA, AC                  | 5, 6         |
 | Identity and access management | Privileged access              | `privileged-access`         |         10 | AC                      | 5, 6         |
-| Infrastructure security        | Configuration management       | `configuration-management`  |         62 | CM                      | 2, 4         |
+| Infrastructure security        | Configuration management       | `configuration-management`  |         63 | CM                      | 2, 4         |
 | Infrastructure security        | Network security               | `network-security`          |          1 | SC                      | 12           |
-| Infrastructure security        | Vulnerability management       | `vulnerability-management`  |          3 | RA, SI                  | 7            |
+| Infrastructure security        | Vulnerability management       | `vulnerability-management`  |          4 | RA, SI                  | 7            |
 | People and physical            | People security                | `people-security`           |         42 | AT, PS                  | 14           |
 | People and physical            | Physical security              | `physical-security`         |         55 | PE                      | —            |
 | Resilience and integrity       | Availability and recovery      | `availability`              |         54 | CP                      | 11           |
 | Resilience and integrity       | Processing integrity           | `processing-integrity`      |        106 | SI                      | —            |
 | Resilience and integrity       | System maintenance             | `system-maintenance`        |         32 | MA                      | —            |
-| Secure engineering             | Change management              | `change-management`         |          5 | CM                      | —            |
+| Secure engineering             | Change management              | `change-management`         |          6 | CM                      | —            |
 | Secure engineering             | Secure architecture            | `secure-architecture`       |          4 | SA, SC                  | —            |
 | Secure engineering             | Secure development             | `secure-development`        |        112 | SA                      | 16           |
 | Third-party and supply chain   | Supplier assurance             | `supplier-assurance`        |          2 | SR, SA                  | 15           |
@@ -172,7 +172,7 @@ this generated copy so its standalone Docker build needs only `app/web/`.
 
 ```
 $ grc-lake frameworks safeguards --format table
-1200 safeguards map 2198 of 2284 requirements (96.2%) — 886 maintainer-reviewed (0 rest only on legacy reviews with no recorded reviewer), 0 org-reviewed (38.8% attestable), 1312 proposed; 0 mapping(s) rejected by the org
+1205 safeguards map 2198 of 2284 requirements (96.2%) — 886 maintainer-reviewed (0 rest only on legacy reviews with no recorded reviewer), 0 org-reviewed (38.8% attestable), 1312 proposed; 0 mapping(s) rejected by the org
 ```
 
 A mapping is **reviewed** once a human has confirmed the requirements are the

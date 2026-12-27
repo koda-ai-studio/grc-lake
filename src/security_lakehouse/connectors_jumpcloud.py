@@ -285,7 +285,7 @@ def _event(
         "attributes": {"organization_id": client.organization, **attrs},
     }
     if bound:
-        row["safeguard_ids"] = ["SG-IDENTITY-001" if mfa else "SG-IDENTITY-002"]
+        row["safeguard_ids"] = ["SG-IDENTITY-001", "SG-MFAENROLLMENT-001"] if mfa else ["SG-IDENTITY-002"]
     return row
 
 

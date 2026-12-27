@@ -32,6 +32,7 @@ from security_lakehouse.connectors_snyk import (
     API_VERSION,
     SNYK_REGIONS,
     VULNERABILITY_CONTROLS,
+    VULNERABILITY_FINDINGS_SAFEGUARD,
     VULNERABILITY_SAFEGUARD,
     SnykClient,
     SnykFixtureClient,
@@ -111,7 +112,7 @@ def test_project_test_coverage_status(n: int, status: str, reason: str | None) -
     row = _project_row(_rows(), n)
     assert row["status"] == status
     assert row["attributes"]["finding_reason"] == reason
-    assert row["safeguard_ids"] == [VULNERABILITY_SAFEGUARD]
+    assert row["safeguard_ids"] == [VULNERABILITY_SAFEGUARD, VULNERABILITY_FINDINGS_SAFEGUARD]
 
 
 def test_a_project_without_issues_passes_only_when_recently_tested() -> None:
@@ -134,7 +135,7 @@ def test_a_project_without_issues_passes_only_when_recently_tested() -> None:
 def test_issue_status_and_severity(n: int, status: str, severity: str, reason: str | None) -> None:
     row = _issue_row(_rows(), n)
     assert (row["status"], row["severity"], row["attributes"]["finding_reason"]) == (status, severity, reason)
-    assert row["safeguard_ids"] == [VULNERABILITY_SAFEGUARD]
+    assert row["safeguard_ids"] == [VULNERABILITY_SAFEGUARD, VULNERABILITY_FINDINGS_SAFEGUARD]
     assert row["controls"] == VULNERABILITY_CONTROLS
 
 
