@@ -11,8 +11,7 @@ Python package, Helm chart, and bundled web console.
 - Require snowflake-connector-python 5.2.0 to exclude the `write_pandas` identifier injection in GHSA-wfjf-896m-7r59, and update the console build's postcss-selector-parser to 7.1.8.
 - Update the image's Python runtime package to the Wolfi build that fixes CVE-2026-147483.
 - Except CVE-2026-137940 (Pillow `ImageMath`, no fixed release, unused here) from the dependency audit. A test requires removing the exception when the locked Pillow version changes or `ImageMath` is used.
-
-- Move sign-in, account and hosted-plan routes out of `create_app` into routers with unchanged paths, scopes and OpenAPI, and enforce a function-size budget.
+- Move sign-in, account and hosted-plan routes out of `create_app` into routers with unchanged paths, scopes and OpenAPI, and enforce a function-size budget and a check for copied functions.
 
 ## 0.3.28 - 2026-12-12
 

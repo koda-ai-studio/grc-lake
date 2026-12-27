@@ -142,26 +142,7 @@ class ClickHouseClient:
             return {"ok": False, "table": safe_table, "row_count": None, "error": exc.__class__.__name__}
 
     def discover_scope(self) -> dict[str, Any]:
-        tables = [name for name in self.show_tables() if name]
-        selectors = [
-            {"kind": "database", "name": self.database, "required": True, "selected": True},
-            *[
-                {
-                    "kind": "table",
-                    "name": name,
-                    "required": name == DEFAULT_TABLE,
-                    "selected": name == DEFAULT_TABLE,
-                    "purpose": "normalized_events" if name == DEFAULT_TABLE else "table",
-                }
-                for name in tables
-            ],
-        ]
-        return {
-            "ok": True,
-            "selection_mode": "visible_tables",
-            "selectors": selectors,
-            "recommended_options": {"database": self.database, "table": DEFAULT_TABLE},
-        }
+        return _table_scope(self.database, self.show_tables())
 
     def _query_json_each_row(self, query: str, *, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
         query_string: dict[str, str] = {"database": self.database, "readonly": "1"}
@@ -240,26 +221,7 @@ class ClickHouseFixtureClient:
         }
 
     def discover_scope(self) -> dict[str, Any]:
-        tables = [name for name in self.show_tables() if name]
-        selectors = [
-            {"kind": "database", "name": self.database, "required": True, "selected": True},
-            *[
-                {
-                    "kind": "table",
-                    "name": name,
-                    "required": name == DEFAULT_TABLE,
-                    "selected": name == DEFAULT_TABLE,
-                    "purpose": "normalized_events" if name == DEFAULT_TABLE else "table",
-                }
-                for name in tables
-            ],
-        ]
-        return {
-            "ok": True,
-            "selection_mode": "visible_tables",
-            "selectors": selectors,
-            "recommended_options": {"database": self.database, "table": DEFAULT_TABLE},
-        }
+        return _table_scope(self.database, self.show_tables())
 
     def _read_table(self, table: str) -> list[dict[str, Any]]:
         path = self.fixture / f"{table}.json"
@@ -407,6 +369,29 @@ def _event_time_iso(value: Any) -> str:
         return utc_iso(parse_event_time(text))
     except ValueError:
         return text.replace(" ", "T") + ("Z" if not text.endswith("Z") and "+" not in text else "")
+
+
+def _table_scope(database: str, names: list[str]) -> dict[str, Any]:
+    tables = [name for name in names if name]
+    selectors = [
+        {"kind": "database", "name": database, "required": True, "selected": True},
+        *[
+            {
+                "kind": "table",
+                "name": name,
+                "required": name == DEFAULT_TABLE,
+                "selected": name == DEFAULT_TABLE,
+                "purpose": "normalized_events" if name == DEFAULT_TABLE else "table",
+            }
+            for name in tables
+        ],
+    ]
+    return {
+        "ok": True,
+        "selection_mode": "visible_tables",
+        "selectors": selectors,
+        "recommended_options": {"database": database, "table": DEFAULT_TABLE},
+    }
 
 
 def safe_identifier(value: str) -> str:
