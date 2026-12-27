@@ -110,6 +110,12 @@ boundaries and recovery procedures.
 | API                             | JSON contracts for humans and agents                     | rendering-only state                             |
 | UI                              | interactive workflow                                     | control truth                                    |
 
+`create_app` is the composition root: it configures middleware and shared state
+and mounts routers from `server_routes/routers/`. Sign-in, account administration
+and hosted-plan routes live in `sso.py`, `accounts.py` and `hosted.py`.
+`tests/test_layering.py` rejects imports from lower layers into entry layers, and
+`tests/test_function_size.py` stops functions from growing past their budget.
+
 ## Implementation and test map
 
 Follow these boundaries when reviewing an assessment. Links point to executable
