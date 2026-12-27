@@ -466,3 +466,11 @@ def read_json(path: str | Path, *, base_dir: str | Path | None = None) -> Any:
     from security_lakehouse.generations import pinned_path
 
     return strict_json.loads(resolve_path(pinned_path(Path(path)), base_dir=base_dir).read_text(encoding="utf-8"))
+
+
+def fsync_dir(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)

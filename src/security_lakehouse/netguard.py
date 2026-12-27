@@ -150,6 +150,11 @@ def assert_url_literal_is_public(url: str, *, label: str = "target") -> str:
     return host
 
 
+def parse_host_allowlist(raw: str) -> set[str]:
+    """Normalize a comma-separated list of ``host`` or ``host:port`` entries."""
+    return {entry for chunk in raw.split(",") if (entry := chunk.strip().lower())}
+
+
 def assert_url_is_public(url: str, *, label: str = "target") -> str:
     """Validate that ``url`` is http(s) and its host resolves to a public IP.
 

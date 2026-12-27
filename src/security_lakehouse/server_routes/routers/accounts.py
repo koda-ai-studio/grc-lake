@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
@@ -12,14 +13,29 @@ from security_lakehouse import api_v1
 from security_lakehouse.auth.api_key_session import ApiKeySessionError, exchange_api_key_for_browser_session
 from security_lakehouse.auth.dependencies import get_session, require_scope
 from security_lakehouse.auth.rbac import Identity, scopes_for_role
-from security_lakehouse.auth.sessions import SESSION_COOKIE, encode_session_cookie
+from security_lakehouse.auth.sessions import set_session_cookie
 from security_lakehouse.db import repository
+from security_lakehouse.db.models import ApiKey
 from security_lakehouse.execution_mode import server_execution
 from security_lakehouse.server_routes.payloads import _page_window, _params
 from security_lakehouse.server_routes.schemas.accounts import CreateKeyRequest, SessionFromKeyRequest, UpdateUserRequest
 
 _require_admin = require_scope("auth_admin")
 _require_read = require_scope("read")
+
+
+def _key_row(key: ApiKey, *, user_email: str) -> dict[str, Any]:
+    return {
+        "id": key.id,
+        "name": key.name,
+        "prefix": key.prefix,
+        "user_email": user_email,
+        "role": key.role,
+        "created_at": key.created_at.isoformat() if key.created_at else None,
+        "last_used_at": key.last_used_at.isoformat() if key.last_used_at else None,
+        "expires_at": key.expires_at.isoformat() if key.expires_at else None,
+        "revoked": key.revoked_at is not None,
+    }
 
 
 def build_accounts_router(*, cookie_secure: bool) -> APIRouter:
@@ -56,20 +72,7 @@ def build_accounts_router(*, cookie_secure: bool) -> APIRouter:
         session: Session = Depends(get_session),
     ) -> JSONResponse:
         keys = repository.list_api_keys(session, tenant_id=identity.tenant_id)
-        rows = [
-            {
-                "id": key.id,
-                "name": key.name,
-                "prefix": key.prefix,
-                "user_email": key.user.email,
-                "role": key.role,
-                "created_at": key.created_at.isoformat() if key.created_at else None,
-                "last_used_at": key.last_used_at.isoformat() if key.last_used_at else None,
-                "expires_at": key.expires_at.isoformat() if key.expires_at else None,
-                "revoked": key.revoked_at is not None,
-            }
-            for key in keys
-        ]
+        rows = [_key_row(key, user_email=key.user.email) for key in keys]
         return JSONResponse(api_v1.envelope("auth.keys", rows, meta={"count": len(rows)}))
 
     @router.post("/api/v1/auth/keys", status_code=status.HTTP_201_CREATED)
@@ -102,18 +105,7 @@ def build_accounts_router(*, cookie_secure: bool) -> APIRouter:
         return JSONResponse(
             api_v1.envelope(
                 "auth.keys",
-                {
-                    "id": key.id,
-                    "name": key.name,
-                    "prefix": key.prefix,
-                    "user_email": user.email,
-                    "role": key.role,
-                    "created_at": key.created_at.isoformat() if key.created_at else None,
-                    "last_used_at": key.last_used_at.isoformat() if key.last_used_at else None,
-                    "expires_at": key.expires_at.isoformat() if key.expires_at else None,
-                    "revoked": key.revoked_at is not None,
-                    "token": token,
-                },
+                {**_key_row(key, user_email=user.email), "token": token},
             ),
             status_code=status.HTTP_201_CREATED,
         )
@@ -208,14 +200,7 @@ def build_accounts_router(*, cookie_secure: bool) -> APIRouter:
                 },
             )
         )
-        response.set_cookie(
-            SESSION_COOKIE,
-            encode_session_cookie(sess_token),
-            httponly=True,
-            secure=cookie_secure,
-            samesite="lax",
-            path="/",
-        )
+        set_session_cookie(response, sess_token, secure=cookie_secure)
         return response
 
     return router

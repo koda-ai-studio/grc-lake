@@ -16,6 +16,7 @@ import re
 import secrets
 
 from itsdangerous import BadData, URLSafeTimedSerializer
+from starlette.responses import Response
 
 from security_lakehouse.auth.signing import validate_signing_secret
 from security_lakehouse.runtime_environment import runtime_env
@@ -84,6 +85,18 @@ def _serializer() -> URLSafeTimedSerializer:
 def encode_session_cookie(token: str) -> str:
     """Return a signed cookie value for ``token``."""
     return _serializer().dumps(token)
+
+
+def set_session_cookie(response: Response, token: str, *, secure: bool) -> None:
+    """Attach the signed browser-session cookie to ``response``."""
+    response.set_cookie(
+        SESSION_COOKIE,
+        encode_session_cookie(token),
+        httponly=True,
+        secure=secure,
+        samesite="lax",
+        path="/",
+    )
 
 
 def decode_session_cookie(cookie_value: str) -> str | None:
