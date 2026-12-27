@@ -103,7 +103,7 @@
       ],
       "status": "pass",
       "controls": ["SOC2-CC6.1", "ISO27001-A.8.5", "NIST-800-53-IA-2"],
-      "safeguard_ids": ["SG-IDENTITY-001"]
+      "safeguard_ids": ["SG-IDENTITY-001", "SG-MFASIGNIN-001"]
     },
     {
       "name": "sign_in_without_mfa",
@@ -127,7 +127,7 @@
       "status": "open",
       "severity": "medium",
       "controls": ["SOC2-CC6.1", "ISO27001-A.8.5", "NIST-800-53-IA-2"],
-      "safeguard_ids": ["SG-IDENTITY-001"]
+      "safeguard_ids": ["SG-IDENTITY-001", "SG-MFASIGNIN-001"]
     }
   ],
   "attributes": {

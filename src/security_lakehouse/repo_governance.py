@@ -73,6 +73,7 @@ CONTROL_MAP = {
 # on the repository's default branch rather than on the "repository" observation
 # asset, which would otherwise carry two asset types and never be assessable.
 CHANGE_APPROVAL_SAFEGUARD = "SG-CHANGEAPPROVAL-001"
+BRANCH_APPROVAL_SAFEGUARD = "SG-BRANCHAPPROVAL-001"
 CHANGE_APPROVAL_CONTROLS = ["SOC2-CC8.1", "ISO27001-A.8.32"]
 CHANGE_APPROVAL_CRITERIA = [
     "branch protection readable",
@@ -753,7 +754,7 @@ def _change_approval_event(
         asset_id=f"{spec.asset_id}#default-branch",
         asset_type="repo",
     )
-    row["safeguard_ids"] = [CHANGE_APPROVAL_SAFEGUARD]
+    row["safeguard_ids"] = [BRANCH_APPROVAL_SAFEGUARD, CHANGE_APPROVAL_SAFEGUARD]
     return row
 
 

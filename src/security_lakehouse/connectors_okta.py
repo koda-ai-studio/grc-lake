@@ -47,6 +47,7 @@ POLICY_CONTROLS = ["SOC2-CC6.1", "ISO27001-A.5.15"]
 # an unreadable factor list from leaving a pass. Lifecycle states, policy status
 # and observations stay unbound.
 IDENTITY_SAFEGUARD = "SG-IDENTITY-001"
+ENROLLMENT_SAFEGUARD = "SG-MFAENROLLMENT-001"
 BINDABLE_STATUSES = {"pass", "open", "not_evaluated"}
 
 # Okta user lifecycle states that mean the account can authenticate. Anything
@@ -331,7 +332,7 @@ def _mfa_event(
         },
     )
     if status in BINDABLE_STATUSES:
-        row["safeguard_ids"] = [IDENTITY_SAFEGUARD]
+        row["safeguard_ids"] = [IDENTITY_SAFEGUARD, ENROLLMENT_SAFEGUARD]
     return row
 
 

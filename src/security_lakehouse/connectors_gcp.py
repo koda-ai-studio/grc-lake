@@ -72,6 +72,7 @@ EXPECTED_ENFORCED_CONSTRAINTS = {
 # Privileged-role and public-member bindings are review signals, and
 # observations stay unbound.
 IDENTITY_SAFEGUARD = "SG-IDENTITY-001"
+CONFIG_CHECK_SAFEGUARD = "SG-CONFIGCHECK-001"
 BINDABLE_STATUSES = {"pass", "open", "not_evaluated"}
 
 
@@ -751,7 +752,7 @@ def _policy_event(
         },
     )
     if status in BINDABLE_STATUSES:
-        row["safeguard_ids"] = [IDENTITY_SAFEGUARD]
+        row["safeguard_ids"] = [CONFIG_CHECK_SAFEGUARD, IDENTITY_SAFEGUARD]
     return row
 
 

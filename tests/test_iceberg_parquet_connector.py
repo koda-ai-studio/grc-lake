@@ -167,8 +167,8 @@ def test_iceberg_scan_projects_rule_columns_so_mfa_rules_match(sql_catalog: Any)
     assert {event["tenant_id"] for event in events} == {"synthetic-account"}
     outcomes = {event["entity"]["asset_id"]: (event["status"], event.get("safeguard_ids")) for event in events}
     assert outcomes == {
-        "user-m": ("pass", ["SG-IDENTITY-001"]),
-        "user-n": ("open", ["SG-IDENTITY-001"]),
+        "user-m": ("pass", ["SG-IDENTITY-001", "SG-MFASIGNIN-001"]),
+        "user-n": ("open", ["SG-IDENTITY-001", "SG-MFASIGNIN-001"]),
         "user-u": ("observed", None),
     }
 

@@ -3,6 +3,15 @@
 All notable GRC Lake changes are summarized here. Versions follow semver for the
 Python package, Helm chart, and bundled web console.
 
+## Unreleased
+
+- Report safeguard bindings the CCF evaluator cannot judge in `lake map --dry-run` as `unevaluable_safeguards`, and document that the OCSF presets' four broad safeguards have no evidence contract and therefore stay `not_evaluated`.
+- Add five narrow safeguards with a declared evidence type for MFA enrollment, MFA sign-ins, vulnerability findings, branch approval and configuration checks, so existing connector and OCSF evidence reaches a pass or fail. Their framework mappings are proposed and cannot pass a requirement without human review.
+- Keep evidence graph relationship labels clear of other links when one requirement maps to several safeguards.
+- Require snowflake-connector-python 5.2.0 to exclude the `write_pandas` identifier injection in GHSA-wfjf-896m-7r59, and update the console build's postcss-selector-parser to 7.1.8.
+- Update the image's Python runtime package to the Wolfi build that fixes CVE-2026-147483.
+- Except CVE-2026-137940 (Pillow `ImageMath`, no fixed release, unused here) from the dependency audit. A test requires removing the exception when the locked Pillow version changes or `ImageMath` is used.
+
 ## 0.3.28 - 2026-12-12
 
 - Add bounded synchronous and asynchronous SDK cursor traversal for controls, control tests, evidence, assets and violations. Reject malformed pages and repeated cursors; positional cursors do not pin a snapshot.

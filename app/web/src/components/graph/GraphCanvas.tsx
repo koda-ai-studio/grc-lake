@@ -72,6 +72,7 @@ import {
   graphScope,
   investigationPositions,
   investigationRoute,
+  ASSURANCE_TRUNK,
   investigationLabelPosition,
   graphAssuranceKind,
 } from "@/lib/graph-layout";
@@ -1293,6 +1294,10 @@ function InnerGraphCanvas({
               boxes,
               (index % 6) * 3,
               edge.targetHandle === "assurance" ? "top" : "left",
+              graphAssuranceKind(source.data.kind) &&
+                graphAssuranceKind(target.data.kind)
+                ? ASSURANCE_TRUNK
+                : undefined,
             ),
           ];
         }),

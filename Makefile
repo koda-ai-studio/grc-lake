@@ -159,7 +159,7 @@ pre-commit-run: ## Run all pre-commit checks across tracked files.
 
 pip-audit: ## Audit locked Python runtime dependencies for known vulnerabilities.
 	uv export --no-emit-project --format requirements-txt --no-hashes > /tmp/grc-lake-reqs.txt
-	uv run pip-audit --strict -r /tmp/grc-lake-reqs.txt
+	uv run pip-audit --strict --ignore-vuln CVE-2026-137940 -r /tmp/grc-lake-reqs.txt
 
 npm-audit: ## Audit production npm dependencies at high severity or above.
 	cd app/web && npm audit --omit=dev --audit-level=high

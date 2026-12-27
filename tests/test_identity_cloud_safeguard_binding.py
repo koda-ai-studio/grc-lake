@@ -21,6 +21,8 @@ from security_lakehouse.safeguards import load_safeguards
 
 FIXTURES = Path(__file__).parent / "fixtures"
 IDENTITY = "SG-IDENTITY-001"
+MFA_ENROLLMENT = "SG-MFAENROLLMENT-001"
+CONFIG_CHECK = "SG-CONFIGCHECK-001"
 OKTA_MFA = "okta.identity.mfa_enrollment"
 GW_MFA = "google_workspace.identity.mfa_enrollment"
 GCP_POLICY = "gcp.cloud.org_policy"
@@ -211,7 +213,7 @@ def test_google_workspace_unassessed_groups_or_unknown_enrollment_never_produce_
     _sync(other, "google-workspace-identity", unknown)
     mfa = {row["entity"]["asset_id"]: row for row in _raw(other) if row["event_type"] == GW_MFA}
     assert mfa["google_workspace:user:u2"]["status"] == "not_evaluated"
-    assert mfa["google_workspace:user:u2"]["safeguard_ids"] == [IDENTITY]
+    assert mfa["google_workspace:user:u2"]["safeguard_ids"] == [IDENTITY, MFA_ENROLLMENT]
     assert _identity(other)[0]["status"] == "not_evaluated"
 
 
@@ -344,7 +346,7 @@ def test_gcp_inherited_enforced_constraints_pass_from_the_effective_policy(tmp_p
     for constraint in EXPECTED_CONSTRAINTS:
         row = events[f"constraints/{constraint}"]
         assert row["status"] == "pass"
-        assert row["safeguard_ids"] == [IDENTITY]
+        assert row["safeguard_ids"] == [CONFIG_CHECK, IDENTITY]
         assert row["attributes"]["effective"] is True
         assert row["attributes"]["set_on_project"] is False
         assert row["evidence"]["evidence_ref"].endswith(f"/policies/{constraint}:getEffectivePolicy")
@@ -399,7 +401,7 @@ def test_gcp_unestablished_effective_policy_is_never_a_pass(
 
     row = _gcp_policy_events(lake)["constraints/compute.requireOsLogin"]
     assert row["status"] == "not_evaluated"
-    assert row["safeguard_ids"] == [IDENTITY]
+    assert row["safeguard_ids"] == [CONFIG_CHECK, IDENTITY]
     gaps = [r for r in _raw(lake) if r["event_type"] == "gcp.collection_gap"]
     if effective is None or len(effective) == 1:
         assert row["attributes"]["effective"] is False
@@ -457,7 +459,9 @@ def test_bindings_accept_the_asset_type_and_stay_inside_the_crosswalk(
     assert {row["event_type"] for row in bound} == event_types
     for row in bound:
         assert row["status"] in {"pass", "open", "not_evaluated"}
-        assert row["safeguard_ids"] == [IDENTITY]
+        assert row["safeguard_ids"] == (
+            [IDENTITY, MFA_ENROLLMENT] if row["event_type"] in {OKTA_MFA, GW_MFA} else [CONFIG_CHECK, IDENTITY]
+        )
         assert row["entity"]["asset_type"] in definition["asset_types"]
         assert set(row["controls"]) <= crosswalk
 

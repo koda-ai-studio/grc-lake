@@ -24,7 +24,7 @@
       "batches": [
         {
           "batch_id": "soc2-review-001",
-          "basis_sha256": "146ff0c573cb08ecfb9e9c2ff8ce12b09114ddd88a10f5eaf90fac853f53ccd7",
+          "basis_sha256": "566a69adc8a1f34ca74803b60088f1ddfcb4027f66270e9b9956be4c93e3a594",
           "requirements": [
             {
               "control_id": "SOC2-A1.2",
@@ -581,6 +581,44 @@
                   "decision": null,
                   "reviewer": null,
                   "rationale": null
+                },
+                {
+                  "safeguard_id": "SG-MFAENROLLMENT-001",
+                  "role": "equivalent",
+                  "review_state": "proposed",
+                  "review_basis_sha256": "90102b643ae881c6dced67af3fdfb1a4ae221ae3464a6c73a49e87327ca874d8",
+                  "operating_contract": {
+                    "objective": "For each observed account that can sign in interactively, collect the identity provider's explicit MFA enrollment state. An unknown or unreadable enrollment cannot pass.",
+                    "evidence_requirement": "A per-account MFA enrollment verdict from the identity provider. This reports enrollment only; it does not establish that sign-in policy enforces MFA, factor strength, privileged-account coverage, or access review.",
+                    "evaluation_rule": "fail_when_open_violation_or_stale_evidence",
+                    "asset_types": ["identity_account"],
+                    "required_evidence_types": ["identity.mfa_enrollment"],
+                    "frequency": "continuous",
+                    "owner": "security-platform"
+                  },
+                  "mapping_source": null,
+                  "decision": null,
+                  "reviewer": null,
+                  "rationale": null
+                },
+                {
+                  "safeguard_id": "SG-MFASIGNIN-001",
+                  "role": "equivalent",
+                  "review_state": "proposed",
+                  "review_basis_sha256": "87dc4fe5ed17cc4866bc4727dbeafd652784b6d94242cca5e8e8bc862dc96370",
+                  "operating_contract": {
+                    "objective": "Assess whether each observed successful sign-in recorded MFA. One successful sign-in without MFA fails the user; a user with no evaluated sign-in is not assessed.",
+                    "evidence_requirement": "OCSF Authentication successful logon events with an explicit MFA indicator. Recorded sign-ins do not establish enforcement on unrecorded paths or for users who did not sign in.",
+                    "evaluation_rule": "fail_when_open_violation_or_stale_evidence",
+                    "asset_types": ["identity_user"],
+                    "required_evidence_types": ["ocsf.authentication"],
+                    "frequency": "continuous",
+                    "owner": "security-platform"
+                  },
+                  "mapping_source": null,
+                  "decision": null,
+                  "reviewer": null,
+                  "rationale": null
                 }
               ]
             },
@@ -847,6 +885,30 @@
                   "rationale": null
                 },
                 {
+                  "safeguard_id": "SG-VULNFINDINGS-001",
+                  "role": "equivalent",
+                  "review_state": "proposed",
+                  "review_basis_sha256": "0593d2ae0738c1b25c6b25342ca0df5d5b0e161f96daee46ce474ff2b3cbeb6f",
+                  "operating_contract": {
+                    "objective": "For each asset the provider reports on, track whether any vulnerability finding is still open. An asset with no finding and no completed provider scan is not assessed, and a stale or incomplete scan cannot pass.",
+                    "evidence_requirement": "Vulnerability findings with an explicit open or resolved state, or a completed provider scan, linked to the affected asset. This does not establish scanner coverage, scan frequency, or remediation within a defined response time.",
+                    "evaluation_rule": "fail_when_open_violation_or_stale_evidence",
+                    "asset_types": [
+                      "host",
+                      "container_image",
+                      "repo",
+                      "service"
+                    ],
+                    "required_evidence_types": ["vulnerability.state"],
+                    "frequency": "continuous",
+                    "owner": "detection-engineering"
+                  },
+                  "mapping_source": null,
+                  "decision": null,
+                  "reviewer": null,
+                  "rationale": null
+                },
+                {
                   "safeguard_id": "SG-VULNREMEDIATION-001",
                   "role": "equivalent",
                   "review_state": "proposed",
@@ -1087,6 +1149,27 @@
               "oracle_context": [],
               "candidates": [
                 {
+                  "safeguard_id": "SG-BRANCHAPPROVAL-001",
+                  "role": "equivalent",
+                  "review_state": "proposed",
+                  "review_basis_sha256": "7f7b37589cd5ee8c1ca643402ed53364525de897dad7c4a66ba57750c59dd96a",
+                  "operating_contract": {
+                    "objective": "Assess whether each observed repository requires an approving review before changes merge to its default branch. Unreadable branch protection cannot pass.",
+                    "evidence_requirement": "Default-branch protection settings evaluated by the repository provider connector. A current setting does not establish that past changes were reviewed, impact-assessed, or tested.",
+                    "evaluation_rule": "fail_when_open_violation_or_stale_evidence",
+                    "asset_types": ["repo"],
+                    "required_evidence_types": [
+                      "repository.governance.change_approval"
+                    ],
+                    "frequency": "continuous",
+                    "owner": "platform-engineering"
+                  },
+                  "mapping_source": null,
+                  "decision": null,
+                  "reviewer": null,
+                  "rationale": null
+                },
+                {
                   "safeguard_id": "SG-CHANGEAPPROVAL-001",
                   "role": "primary",
                   "review_state": "proposed",
@@ -1296,5 +1379,5 @@
       ]
     }
   ],
-  "sha256": "dd2bd1e1f2501b26dbc7b0a2a4524bc3b8f20c29cc96bc104a97d3d3494cb2cc"
+  "sha256": "acf2a97c47c5cb232ca11f859669cd96c2f2c4dbf5324a3db29e8329d8034503"
 }

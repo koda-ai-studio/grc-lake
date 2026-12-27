@@ -87,13 +87,14 @@ def _scoped_policy_contract(monkeypatch: pytest.MonkeyPatch, evidence_type: str)
             "review_log_verified": True,
             "safeguards": [
                 {
-                    "safeguard_id": IDENTITY,
+                    "safeguard_id": safeguard_id,
                     "title": "Synthetic scoped policy contract",
                     "asset_types": ["account_config"],
                     "required_evidence_types": [evidence_type],
                     "evaluation_rule": "fail_when_open_violation",
                     "satisfies": [],
                 }
+                for safeguard_id in (IDENTITY, "SG-CONFIGCHECK-001", "SG-MFAENROLLMENT-001")
             ],
         },
     )
