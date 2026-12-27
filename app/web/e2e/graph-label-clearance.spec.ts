@@ -14,7 +14,7 @@ for (const theme of ["light", "dark"])
       await page.goto("/console/graph/");
       await page.getByLabel("Show relationship labels").check();
       await expect(page.locator(".react-flow__edge-textwrapper")).toHaveCount(
-        20,
+        22,
       );
       const collisions = await page.evaluate(() => {
         const labels = [
@@ -86,7 +86,7 @@ test("Shift scroll pans the graph while ordinary scroll moves the page", async (
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/console/graph/");
-  await expect(page.locator(".react-flow__node")).toHaveCount(20);
+  await expect(page.locator(".react-flow__node")).toHaveCount(22);
   await page.getByRole("button", { name: "Zoom In", exact: true }).click();
   await page.locator(".react-flow").hover();
   const viewport = page.locator(".react-flow__viewport");

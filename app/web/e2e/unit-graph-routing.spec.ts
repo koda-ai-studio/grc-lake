@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 import {
   investigationPositions,
   investigationRoute,
+  ASSURANCE_TRUNK,
   investigationLabelPosition,
+  type RoutingBox,
 } from "../src/lib/graph-layout";
 
 const nodes = [
@@ -157,4 +159,45 @@ test("assurance links enter the top of evidence without sharing the source arrow
   expect(route.length).toBeGreaterThan(1);
   expect(route.at(-2)!.x).toBe(t.x + 110);
   expect(route.at(-2)!.y).toBeLessThan(t.y);
+});
+
+test("every label fits when one requirement fans out to several safeguards", () => {
+  const source = { x: 640, y: 46 };
+  const boxes = [0, 136, 272].map((y) => ({
+    x: 840,
+    y,
+    width: 220,
+    height: 92,
+  }));
+  boxes.push({ x: 420, y: 0, width: 220, height: 92 });
+  const routes = boxes
+    .slice(0, 3)
+    .map((box, i) =>
+      investigationRoute(
+        source,
+        { x: box.x, y: box.y + 46 },
+        boxes,
+        i * 3,
+        "left",
+        ASSURANCE_TRUNK,
+      ),
+    );
+  const occupied: RoutingBox[] = [];
+  for (const [i, route] of routes.entries()) {
+    const label = investigationLabelPosition(
+      route,
+      108,
+      boxes,
+      occupied,
+      false,
+      routes.filter((_, j) => j !== i),
+    );
+    expect(label, `label ${i}`).toBeDefined();
+    occupied.push({
+      x: label!.x - 54,
+      y: label!.y - 10,
+      width: 108,
+      height: 20,
+    });
+  }
 });

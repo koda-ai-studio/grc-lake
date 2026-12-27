@@ -61,13 +61,13 @@ test("safeguard results paginate and search the entire assessment", async ({
   const pages = page.getByRole("navigation", {
     name: "Safeguard results pages",
   });
-  await expect(pages).toContainText("1–10 of 1200");
+  await expect(pages).toContainText("1–10 of 1205");
   await expect(table.getByRole("row")).toHaveCount(11);
   const first = await table.getByRole("row").nth(1).innerText();
   await pages
     .getByRole("button", { name: "Next safeguard results page" })
     .click();
-  await expect(pages).toContainText("11–20 of 1200");
+  await expect(pages).toContainText("11–20 of 1205");
   await expect(table.getByRole("row").nth(1)).not.toHaveText(first);
   await page
     .getByRole("searchbox", { name: "Search safeguard results" })

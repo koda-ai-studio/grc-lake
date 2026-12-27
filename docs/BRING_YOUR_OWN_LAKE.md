@@ -418,24 +418,26 @@ Some presets bind specific events to
 from each safeguard's reviewed crosswalk, not from the preset's control hints.
 The binding asserts only what the event shows:
 
-> **Current limit:** the four safeguards bound below declare no
+> **Two kinds of safeguard:** the broad safeguards below declare no
 > `required_evidence_types`, so the CCF evaluator reports `not_evaluated` for
-> them whatever the event outcome, including an open critical finding. The
-> outcome column is the evidence status recorded on the row, which still
-> drives the control tests named in the row's control hints. A maintainer must define and review each evidence
-> contract before these bindings can produce a safeguard verdict
-> ([#1181](https://github.com/koda-ai-studio/grc-lake/issues/1181)). List the
-> affected safeguards with `grc-lake frameworks contracts`, or check your own rows
-> with `lake map --dry-run`, which reports them in `unevaluable_safeguards`.
+> them whatever the event outcome
+> ([#1181](https://github.com/koda-ai-studio/grc-lake/issues/1181)). Sign-ins,
+> vulnerability findings and compliance checks also bind to a narrow safeguard
+> that does declare its evidence type and reaches `pass` or `fail`:
+> `SG-MFASIGNIN-001`, `SG-VULNFINDINGS-001` and `SG-CONFIGCHECK-001`. Their
+> framework mappings are proposed, so they report operating results and never
+> pass a framework requirement until a person reviews the mapping.
+> `lake map --dry-run` lists the bindings that cannot be evaluated in
+> `unevaluable_safeguards`.
 
-| Preset                       | Rule                       | When (OCSF 1.1.0)                                                      | Outcome                            | Safeguard                        |
-| ---------------------------- | -------------------------- | ---------------------------------------------------------------------- | ---------------------------------- | -------------------------------- |
-| `ocsf/authentication`        | `mfa_sign_in`              | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` true            | `pass`                             | `SG-IDENTITY-001`                |
-| `ocsf/authentication`        | `sign_in_without_mfa`      | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` false           | `open` (medium)                    | `SG-IDENTITY-001`                |
-| `ocsf/account_change`        | `privilege_grant`          | `activity_id` 7 Attach Policy, `status_id` 1 Success                   | `not_evaluated`                    | `SG-IDENTITY-002`                |
-| `ocsf/group_management`      | `group_privilege_grant`    | `activity_id` 1 Assign Privileges or 3 Add User, `status_id` 1 Success | `not_evaluated`                    | `SG-IDENTITY-002`                |
-| `ocsf/vulnerability_finding` | `vulnerability_management` | `resource.type` `AwsEc2Instance` or `AwsEcrContainerImage`             | unchanged (`status_id`)            | `SG-VULNERABILITYMANAGEMENT-001` |
-| `ocsf/compliance_finding`    | `configuration_baseline`   | `resource.type` `AwsEc2Instance`                                       | unchanged (`compliance.status_id`) | `SG-CONFIGBASELINE-001`          |
+| Preset                       | Rule                       | When (OCSF 1.1.0)                                                      | Outcome                            | Safeguard                                               |
+| ---------------------------- | -------------------------- | ---------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------- |
+| `ocsf/authentication`        | `mfa_sign_in`              | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` true            | `pass`                             | `SG-IDENTITY-001`, `SG-MFASIGNIN-001`                   |
+| `ocsf/authentication`        | `sign_in_without_mfa`      | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` false           | `open` (medium)                    | `SG-IDENTITY-001`, `SG-MFASIGNIN-001`                   |
+| `ocsf/account_change`        | `privilege_grant`          | `activity_id` 7 Attach Policy, `status_id` 1 Success                   | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
+| `ocsf/group_management`      | `group_privilege_grant`    | `activity_id` 1 Assign Privileges or 3 Add User, `status_id` 1 Success | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
+| `ocsf/vulnerability_finding` | `vulnerability_management` | `resource.type` `AwsEc2Instance` or `AwsEcrContainerImage`             | unchanged (`status_id`)            | `SG-VULNERABILITYMANAGEMENT-001`, `SG-VULNFINDINGS-001` |
+| `ocsf/compliance_finding`    | `configuration_baseline`   | `resource.type` `AwsEc2Instance`                                       | unchanged (`compliance.status_id`) | `SG-CONFIGBASELINE-001`, `SG-CONFIGCHECK-001`           |
 
 All other rows remain `observed` or keep their finding status, carry the
 preset's control hints, and bind no safeguard. That includes failed sign-ins,

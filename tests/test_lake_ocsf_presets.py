@@ -129,7 +129,7 @@ def test_security_hub_v2_table_splits_into_finding_classes() -> None:
     assert vulnerability[0]["entity"]["asset_type"] == "container_image"
     assert {event["entity"]["asset_type"] for event in compliance} == {"AwsAccount"}
     assert detection[0]["attributes"]["resource_type"] == "AwsEc2Instance"
-    assert vulnerability[0]["safeguard_ids"] == ["SG-VULNERABILITYMANAGEMENT-001"]
+    assert vulnerability[0]["safeguard_ids"] == [VULN_SG, "SG-VULNFINDINGS-001"]
     assert not any("safeguard_ids" in event for event in detection + compliance)
     assert validate_raw_events(detection + vulnerability + compliance) == []
 
@@ -239,8 +239,8 @@ def _outcome(event: dict[str, Any]) -> tuple[str, list[str], str | None]:
 def test_authentication_rules_judge_only_successful_logons_by_mfa() -> None:
     events = _mapped("ocsf/authentication")
     assert {key: _outcome(event) for key, event in events.items()} == {
-        "syn-auth-0001": ("pass", ["SG-IDENTITY-001"], "mfa_sign_in"),
-        "syn-auth-0002": ("open", ["SG-IDENTITY-001"], "sign_in_without_mfa"),
+        "syn-auth-0001": ("pass", ["SG-IDENTITY-001", "SG-MFASIGNIN-001"], "mfa_sign_in"),
+        "syn-auth-0002": ("open", ["SG-IDENTITY-001", "SG-MFASIGNIN-001"], "sign_in_without_mfa"),
         # a failed sign-in records an attempt, not control effectiveness
         "syn-auth-0003": ("observed", [], None),
         # the source did not say whether MFA was used
@@ -303,22 +303,22 @@ def test_finding_rules_bind_translated_resources_to_the_fitting_safeguard() -> N
         return {key: (*_outcome(event), event["entity"]["asset_type"]) for key, event in events.items()}
 
     assert outcomes("ocsf/vulnerability_finding") == {
-        "syn-vuln-0001": ("open", [VULN_SG], "vulnerability_management", "host"),
-        "syn-vuln-0002": ("pass", [VULN_SG], "vulnerability_management", "container_image"),
+        "syn-vuln-0001": ("open", [VULN_SG, "SG-VULNFINDINGS-001"], "vulnerability_management", "host"),
+        "syn-vuln-0002": ("pass", [VULN_SG, "SG-VULNFINDINGS-001"], "vulnerability_management", "container_image"),
         # suppressed: bound, but an observation supplies no verdict
-        "syn-vuln-0003": ("observed", [VULN_SG], "vulnerability_management", "host"),
+        "syn-vuln-0003": ("observed", [VULN_SG, "SG-VULNFINDINGS-001"], "vulnerability_management", "host"),
         # no clear catalog equivalent: the vendor type passes through and nothing is bound
         "syn-vuln-0004": ("open", [], None, "AwsLambdaFunction"),
     }
     assert outcomes("ocsf/compliance_finding") == {
-        "syn-comp-0001": ("open", [BASELINE_SG], "configuration_baseline", "host"),
+        "syn-comp-0001": ("open", [BASELINE_SG, "SG-CONFIGCHECK-001"], "configuration_baseline", "host"),
         # no clear catalog equivalent for an IAM permissions policy
         "syn-comp-0002": ("pass", [], None, "AwsIamPolicy"),
         # translated, but the baseline safeguard does not list s3_bucket
         "syn-comp-0003": ("pass", [], None, "s3_bucket"),
         "syn-comp-0004": ("open", [], None, "AwsAccount"),
-        "syn-comp-0005": ("observed", [BASELINE_SG], "configuration_baseline", "host"),  # Warning
-        "syn-comp-0006": ("pass", [BASELINE_SG], "configuration_baseline", "host"),
+        "syn-comp-0005": ("observed", [BASELINE_SG, "SG-CONFIGCHECK-001"], "configuration_baseline", "host"),  # Warning
+        "syn-comp-0006": ("pass", [BASELINE_SG, "SG-CONFIGCHECK-001"], "configuration_baseline", "host"),
     }
     # a threat detection is not a monitoring failure, so it binds nothing
     assert outcomes("ocsf/detection_finding") == {"syn-det-0001": ("open", [], None, "host")}
@@ -376,7 +376,7 @@ def test_preset_rules_bind_catalog_safeguards_that_apply_to_the_asset_type() -> 
                 for member in safeguards[safeguard_id]["satisfies"]
             }
             assert set(controls) <= members, (name, rule["name"], set(controls) - members)
-    assert bound == 6
+    assert bound == 10
 
 
 @pytest.mark.parametrize(
@@ -392,7 +392,7 @@ def test_bound_rows_carry_only_tags_in_the_bound_safeguards_crosswalk(name: str,
     payload = load_preset(name)
     crosswalk = {member["control_id"] for member in _safeguards()[safeguard_id]["satisfies"]}
     [rule] = [item for item in payload["rules"] if item.get("safeguard_ids")]
-    assert rule["safeguard_ids"] == [safeguard_id]
+    assert rule["safeguard_ids"][0] == safeguard_id
     # a rule without its own tags keeps the preset's, so those must fit the crosswalk too
     tags = rule.get("controls", payload["fields"]["controls"]["const"])
     assert tags

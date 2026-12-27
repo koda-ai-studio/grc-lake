@@ -149,7 +149,7 @@ def test_real_gcp_sdk_effective_policy_establishes_inherited_enforcement(enforce
     assert collected["enforced"] is enforce
     row = gcp._policy_event("project", collected, NOW, "tenant", set_on_project=False, effective=True)
     assert row["status"] == expected
-    assert row["safeguard_ids"] == ["SG-IDENTITY-001"]
+    assert row["safeguard_ids"] == ["SG-CONFIGCHECK-001", "SG-IDENTITY-001"]
 
 
 def test_real_gcp_sdk_effective_policy_without_unconditional_enforcement_is_not_evaluated():

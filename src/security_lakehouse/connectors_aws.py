@@ -58,6 +58,8 @@ ACCESS_KEY_CONTROLS = [*IDENTITY_CONTROLS, "CIS-AWS-1.14"]
 # carries every control tag above. Observations and the name-based privileged
 # flag stay unbound so they can never supply or deny a safeguard verdict.
 IDENTITY_SAFEGUARD = "SG-IDENTITY-001"
+ENROLLMENT_SAFEGUARD = "SG-MFAENROLLMENT-001"
+CONFIG_CHECK_SAFEGUARD = "SG-CONFIGCHECK-001"
 
 # AWS-recommended password-policy floor used to score the account policy. A
 # policy that meets every one of these is "strong"; anything weaker is an open
@@ -790,7 +792,7 @@ def _mfa_event(
         asset_type="identity_account",
         controls=MFA_CONTROLS,
         status="observed" if not console_access else ("open" if needs_mfa else "pass"),
-        safeguard_ids=[IDENTITY_SAFEGUARD] if console_access else None,
+        safeguard_ids=[IDENTITY_SAFEGUARD, ENROLLMENT_SAFEGUARD] if console_access else None,
         severity="high" if needs_mfa else "info",
         evidence_ref=f"{arn}/mfa-devices",
         attributes={
@@ -903,7 +905,7 @@ def _policy_event(
         asset_type="account_config",
         controls=POLICY_CONTROLS,
         status=status,
-        safeguard_ids=[IDENTITY_SAFEGUARD],
+        safeguard_ids=[CONFIG_CHECK_SAFEGUARD, IDENTITY_SAFEGUARD],
         severity=severity,
         evidence_ref=f"arn:aws:iam::{account}:account-password-policy",
         attributes={

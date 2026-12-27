@@ -273,8 +273,8 @@ def test_dry_run_reason_matches_the_published_ccf_assessment(tmp_path: Path) -> 
     run_pipeline(raw, tmp_path / "lake", tenant_id="t1")
     generation = active_generation(tmp_path / "lake") or tmp_path / "lake"
     assessment = json.loads((generation / "gold" / "ccf_assessment.json").read_text(encoding="utf-8"))
-    [asset] = assessment["asset_results"]
     [warning] = unevaluable_safeguards(events)
+    [asset] = [row for row in assessment["asset_results"] if row["safeguard_id"] == warning["safeguard_id"]]
     assert asset["status"] == "not_evaluated"
     assert (asset["safeguard_id"], asset["reasons"]) == (warning["safeguard_id"], [warning["reason"]])
 

@@ -114,7 +114,7 @@
         }
       ],
       "controls": ["ISO27001-A.8.9", "NIST-800-53-CM-6"],
-      "safeguard_ids": ["SG-CONFIGBASELINE-001"]
+      "safeguard_ids": ["SG-CONFIGBASELINE-001", "SG-CONFIGCHECK-001"]
     }
   ],
   "attributes": {

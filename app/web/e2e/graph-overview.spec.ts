@@ -40,7 +40,7 @@ for (const theme of ["light", "dark"]) {
       );
       await page.goto("/console/graph/");
       const nodes = page.locator(".react-flow__node");
-      await expect(nodes).toHaveCount(20);
+      await expect(nodes).toHaveCount(22);
       await expectWholeGraph(page);
       await expect(
         page.getByRole("button", { name: "Fit all nodes", exact: true }),
@@ -64,7 +64,7 @@ for (const theme of ["light", "dark"]) {
         "Assurance hierarchy",
         "Evidence lineage · Source → observation → asset",
       ]);
-      await expect(page.locator(".react-flow__edge-path")).toHaveCount(20);
+      await expect(page.locator(".react-flow__edge-path")).toHaveCount(22);
       await page.screenshot({
         path: testInfo.outputPath("overview.png"),
         fullPage: true,
@@ -100,8 +100,8 @@ for (const theme of ["light", "dark"]) {
         .getByRole("button", { name: "Expand graph workspace" })
         .click();
       await expectWholeGraph(page);
-      await expect(nodes).toHaveCount(20);
-      await expect(page.locator(".react-flow__edge-path")).toHaveCount(20);
+      await expect(nodes).toHaveCount(22);
+      await expect(page.locator(".react-flow__edge-path")).toHaveCount(22);
     });
   }
 }

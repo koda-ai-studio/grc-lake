@@ -39,7 +39,7 @@ def test_complete_restrictions_bind_change_approval() -> None:
     row = verdict(client())
     assert row["status"] == "pass"
     assert row["entity"]["asset_type"] == "repo"
-    assert row["safeguard_ids"] == ["SG-CHANGEAPPROVAL-001"]
+    assert row["safeguard_ids"] == ["SG-BRANCHAPPROVAL-001", "SG-CHANGEAPPROVAL-001"]
     assert row["attributes"]["required_approving_review_count"] == 2
 
 

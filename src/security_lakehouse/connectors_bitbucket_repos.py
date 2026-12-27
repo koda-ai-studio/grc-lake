@@ -17,7 +17,12 @@ from security_lakehouse.ingestion import backoff
 from security_lakehouse.ingestion.paginate import object_rows
 from security_lakehouse.io import canonical_sha256, read_json
 from security_lakehouse.models import utc_iso
-from security_lakehouse.repo_governance import CHANGE_APPROVAL_CONTROLS, CHANGE_APPROVAL_SAFEGUARD, GovernanceRepoSpec
+from security_lakehouse.repo_governance import (
+    BRANCH_APPROVAL_SAFEGUARD,
+    CHANGE_APPROVAL_CONTROLS,
+    CHANGE_APPROVAL_SAFEGUARD,
+    GovernanceRepoSpec,
+)
 
 CONNECTOR_ID = "bitbucket-repos"
 TOKEN_ENV = "BITBUCKET_ACCESS_TOKEN"
@@ -269,7 +274,7 @@ def _event(
         "status": status,
         "severity": "medium" if status == "open" else "info",
         "controls": list(CHANGE_APPROVAL_CONTROLS) if bound else [],
-        "safeguard_ids": [CHANGE_APPROVAL_SAFEGUARD] if bound else [],
+        "safeguard_ids": [BRANCH_APPROVAL_SAFEGUARD, CHANGE_APPROVAL_SAFEGUARD] if bound else [],
         "evidence": {
             "evidence_id": f"ev-{key}",
             "evidence_ref": client.base + ("" if gap else f"/{slug}") + ("/branch-restrictions" if bound else ""),

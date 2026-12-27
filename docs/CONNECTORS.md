@@ -10,6 +10,20 @@ For ingestion idempotency, unique event IDs, headless/agent vs console surfaces,
 and security-finding flow, see
 [INGESTION_CONNECTORS_IDEMPOTENCY.md](INGESTION_CONNECTORS_IDEMPOTENCY.md).
 
+## Narrow operating safeguards
+
+Some connector verdicts bind to a broad safeguard and to a narrow one that
+declares a single evidence type. The narrow safeguard reports `pass` or `fail`;
+its framework mappings are proposed and need human review.
+
+| Safeguard               | Evidence type                           | Bound by                                                |
+| ----------------------- | --------------------------------------- | ------------------------------------------------------- |
+| `SG-MFAENROLLMENT-001`  | `identity.mfa_enrollment`               | AWS, Okta, Google Workspace, JumpCloud                  |
+| `SG-MFASIGNIN-001`      | `ocsf.authentication`                   | OCSF Authentication preset                              |
+| `SG-VULNFINDINGS-001`   | `vulnerability.state`                   | Snyk, OCSF Vulnerability Finding preset                 |
+| `SG-BRANCHAPPROVAL-001` | `repository.governance.change_approval` | Repository governance connectors                        |
+| `SG-CONFIGCHECK-001`    | `configuration.check_result`            | AWS password policy, Azure, GCP, OCSF Compliance preset |
+
 ## Default path (most teams)
 
 **No customer security data lake required.** Connect read-only to source systems

@@ -190,6 +190,9 @@ export function investigationPositions(
   return positions;
 }
 
+/** Bend assurance links near their source so a fan-out leaves room for labels. */
+export const ASSURANCE_TRUNK = 0.2;
+
 /** Route via the open gutters between cards, including reverse and cross-lane links. */
 export function investigationRoute(
   source: Point,
@@ -197,6 +200,7 @@ export function investigationRoute(
   boxes: RoutingBox[],
   offset = 0,
   targetSide: "left" | "top" = "left",
+  trunk = 0.5,
 ): Point[] {
   const clear = (a: Point, b: Point) =>
     !boxes.some((box) =>
@@ -220,7 +224,7 @@ export function investigationRoute(
   const right =
     source.x +
     (targetSide === "left" && source.x < target.x
-      ? (target.x - source.x) / 2
+      ? (target.x - source.x) * trunk
       : 20) +
     offset;
   if (targetSide === "top") {
