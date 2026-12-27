@@ -247,13 +247,7 @@ def _load_egress_allowlist() -> set[str]:
     An empty/unset env means egress is disabled (deny-by-default); the caller
     treats an empty set as "deny all".
     """
-    raw = runtime_env().get(EGRESS_ALLOWLIST_ENV, "")
-    entries: set[str] = set()
-    for chunk in raw.split(","):
-        entry = chunk.strip().lower()
-        if entry:
-            entries.add(entry)
-    return entries
+    return netguard.parse_host_allowlist(runtime_env().get(EGRESS_ALLOWLIST_ENV, ""))
 
 
 def _host_is_allowlisted(host: str, port: int, allowlist: set[str]) -> bool:

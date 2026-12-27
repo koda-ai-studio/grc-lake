@@ -78,13 +78,7 @@ def _backoff_sleep(seconds: float) -> None:
 
 def _load_egress_allowlist() -> set[str]:
     """Parse ``GRC_LAKE_WEBHOOK_EGRESS_ALLOWLIST`` into normalized host[:port] entries."""
-    raw = runtime_env().get(EGRESS_ALLOWLIST_ENV, "")
-    entries: set[str] = set()
-    for chunk in raw.split(","):
-        entry = chunk.strip().lower()
-        if entry:
-            entries.add(entry)
-    return entries
+    return netguard.parse_host_allowlist(runtime_env().get(EGRESS_ALLOWLIST_ENV, ""))
 
 
 def _host_is_allowlisted(host: str, port: int, allowlist: set[str]) -> bool:

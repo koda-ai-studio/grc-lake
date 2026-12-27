@@ -14,18 +14,10 @@ from security_lakehouse.assessment import (
     _ledger_path,
     _snapshot_chain_rows_unlocked,
 )
-from security_lakehouse.io import canonical_sha256, file_sha256, read_json, read_jsonl, write_json
+from security_lakehouse.io import canonical_sha256, file_sha256, fsync_dir, read_json, read_jsonl, write_json
 from security_lakehouse.ledger import chain_lock
 
 _SCHEMA = "trustops.snapshot_recovery.v1"
-
-
-def _fsync_dir(path: Path) -> None:
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 def _safe_path(path: Path) -> None:
@@ -43,7 +35,7 @@ def _digest(path: Path) -> str:
 def _durable_json(path: Path, payload: dict[str, Any]) -> None:
     _safe_path(path)
     write_json(path, payload)
-    _fsync_dir(path.parent)
+    fsync_dir(path.parent)
 
 
 def _move_to_archive(source: Path, target: Path) -> None:
@@ -58,8 +50,8 @@ def _move_to_archive(source: Path, target: Path) -> None:
         with source.open("rb") as handle:
             os.fsync(handle.fileno())
         os.replace(source, target)
-    _fsync_dir(target.parent)
-    _fsync_dir(source.parent)
+    fsync_dir(target.parent)
+    fsync_dir(source.parent)
 
 
 def _validate_pending(value: Any, committed: set[str]) -> dict[str, Any]:
@@ -145,7 +137,7 @@ def reconcile_snapshots(lake_dir: str | Path, *, apply: bool = False) -> dict[st
             return {**result, "integrity": _snapshot_chain_rows_unlocked(lake, metadata_only=True)[1]}
         for directory in (recovery, archive, originals):
             directory.mkdir(mode=0o700, exist_ok=True)
-            _fsync_dir(directory.parent)
+            fsync_dir(directory.parent)
         if not pending.exists():
             _durable_json(pending, journal)
         for row in journal["files"]:
@@ -155,10 +147,10 @@ def reconcile_snapshots(lake_dir: str | Path, *, apply: bool = False) -> dict[st
             if _digest(target) != row["sha256"]:
                 raise SnapshotIntegrityError("quarantined snapshot content hash mismatch")
             # A retry after rename must also persist both directory entries.
-            _fsync_dir(originals)
-            _fsync_dir(snapshots)
+            fsync_dir(originals)
+            fsync_dir(snapshots)
         integrity = _snapshot_chain_rows_unlocked(lake, metadata_only=True)[1]
         _durable_json(manifest, {**journal, "status": "completed", "completed_at": datetime.now(UTC).isoformat()})
         pending.unlink()
-        _fsync_dir(recovery)
+        fsync_dir(recovery)
         return {**result, "integrity": integrity}

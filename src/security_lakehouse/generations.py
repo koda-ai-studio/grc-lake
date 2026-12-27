@@ -19,7 +19,7 @@ from pathlib import Path
 from types import MappingProxyType
 from uuid import uuid4
 
-from security_lakehouse.io import file_sha256
+from security_lakehouse.io import file_sha256, fsync_dir
 
 ARTIFACTS = (
     "catalog/control_map.json",
@@ -194,14 +194,6 @@ def new_generation(lake: Path) -> Path:
     return path
 
 
-def _fsync_dir(path: Path) -> None:
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
 def seal_generation(generation: Path, *, legacy: bool = False) -> None:
     from security_lakehouse.io import write_json
 
@@ -224,9 +216,9 @@ def seal_generation(generation: Path, *, legacy: bool = False) -> None:
     )
     verify_generation(generation)
     for directory in sorted(p for p in generation.iterdir() if p.is_dir()):
-        _fsync_dir(directory)
-    _fsync_dir(generation)
-    _fsync_dir(generation.parent)
+        fsync_dir(directory)
+    fsync_dir(generation)
+    fsync_dir(generation.parent)
 
 
 def verify_generation(generation: Path) -> None:
@@ -276,7 +268,7 @@ def _switch_pointer(lake: Path, generation: Path) -> None:
     try:
         temporary.symlink_to(generation.relative_to(lake))
         os.replace(temporary, lake / _POINTER)
-        _fsync_dir(lake)
+        fsync_dir(lake)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -310,7 +302,7 @@ def publish_generation(lake: Path, generation: Path) -> None:
         try:
             temporary.symlink_to(target)
             os.replace(temporary, alias)
-            _fsync_dir(alias.parent)
+            fsync_dir(alias.parent)
         finally:
             temporary.unlink(missing_ok=True)
     _switch_pointer(lake, generation)

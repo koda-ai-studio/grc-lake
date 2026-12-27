@@ -27,7 +27,7 @@ from security_lakehouse.auth.saml import (
     groups_from_saml_assertion,
     saml_request_data,
 )
-from security_lakehouse.auth.sessions import SESSION_COOKIE, decode_session_cookie, encode_session_cookie
+from security_lakehouse.auth.sessions import SESSION_COOKIE, decode_session_cookie, set_session_cookie
 from security_lakehouse.db import repository
 from security_lakehouse.runtime_environment import runtime_env
 
@@ -35,6 +35,24 @@ from security_lakehouse.runtime_environment import runtime_env
 def build_sso_router(*, app_state: State, cookie_secure: bool) -> APIRouter:
     """Build the sign-in routes from the identity providers configured on ``app_state``."""
     router = APIRouter()
+
+    def require_saml() -> None:
+        if app_state.saml_config is None:
+            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="SAML SSO is not configured")
+
+    def saml_auth(request: Request, *, body: bytes = b""):
+        require_saml()
+        return app_state.saml_auth_factory(
+            app_state.saml_config,
+            saml_request_data(
+                scheme=request.url.scheme,
+                host=request.url.netloc,
+                port=request.url.port,
+                path=request.url.path,
+                query=dict(request.query_params),
+                body=body,
+            ),
+        )
 
     # --- SSO (OIDC) ---
     @router.get("/api/v1/auth/login")
@@ -84,14 +102,7 @@ def build_sso_router(*, app_state: State, cookie_secure: bool) -> APIRouter:
         session.commit()
         target = targets.pop(request.query_params.get("state", ""), None)
         response = RedirectResponse(url=console_return_path(target), status_code=status.HTTP_302_FOUND)
-        response.set_cookie(
-            SESSION_COOKIE,
-            encode_session_cookie(sess_token),
-            httponly=True,
-            secure=cookie_secure,
-            samesite="lax",
-            path="/",
-        )
+        set_session_cookie(response, sess_token, secure=cookie_secure)
         return response
 
     @router.post("/api/v1/auth/logout")
@@ -109,18 +120,7 @@ def build_sso_router(*, app_state: State, cookie_secure: bool) -> APIRouter:
     # --- SSO (SAML) ---
     @router.get("/api/v1/auth/saml/login")
     def saml_login(request: Request):
-        if app_state.saml_config is None:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="SAML SSO is not configured")
-        auth = app_state.saml_auth_factory(
-            app_state.saml_config,
-            saml_request_data(
-                scheme=request.url.scheme,
-                host=request.url.netloc,
-                port=request.url.port,
-                path=request.url.path,
-                query=dict(request.query_params),
-            ),
-        )
+        auth = saml_auth(request)
         response = RedirectResponse(url=auth.login(), status_code=status.HTTP_302_FOUND)
         # The IdP returns the user with a cross-site POST, which drops a Lax cookie.
         response.set_cookie(
@@ -136,18 +136,7 @@ def build_sso_router(*, app_state: State, cookie_secure: bool) -> APIRouter:
 
     @router.get("/api/v1/auth/saml/metadata")
     def saml_metadata(request: Request):
-        if app_state.saml_config is None:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="SAML SSO is not configured")
-        auth = app_state.saml_auth_factory(
-            app_state.saml_config,
-            saml_request_data(
-                scheme=request.url.scheme,
-                host=request.url.netloc,
-                port=request.url.port,
-                path=request.url.path,
-                query=dict(request.query_params),
-            ),
-        )
+        auth = saml_auth(request)
         metadata = auth.get_settings().get_sp_metadata()
         errors = auth.get_settings().validate_metadata(metadata)
         if errors:
@@ -156,20 +145,8 @@ def build_sso_router(*, app_state: State, cookie_secure: bool) -> APIRouter:
 
     @router.post("/api/v1/auth/saml/acs")
     async def saml_acs(request: Request, session: Session = Depends(get_session)):
-        if app_state.saml_config is None:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="SAML SSO is not configured")
-        body = await request.body()
-        auth = app_state.saml_auth_factory(
-            app_state.saml_config,
-            saml_request_data(
-                scheme=request.url.scheme,
-                host=request.url.netloc,
-                port=request.url.port,
-                path=request.url.path,
-                query=dict(request.query_params),
-                body=body,
-            ),
-        )
+        require_saml()
+        auth = saml_auth(request, body=await request.body())
         saml_config = app_state.saml_config
         request_id = decode_saml_request_id(request.cookies.get(SAML_REQUEST_COOKIE))
         if request_id is None and not saml_config.allow_idp_initiated:
@@ -205,14 +182,7 @@ def build_sso_router(*, app_state: State, cookie_secure: bool) -> APIRouter:
         session.commit()
         response = RedirectResponse(url="/console", status_code=status.HTTP_302_FOUND)
         response.delete_cookie(SAML_REQUEST_COOKIE, path="/api/v1/auth/saml", secure=True, samesite="none")
-        response.set_cookie(
-            SESSION_COOKIE,
-            encode_session_cookie(sess_token),
-            httponly=True,
-            secure=cookie_secure,
-            samesite="lax",
-            path="/",
-        )
+        set_session_cookie(response, sess_token, secure=cookie_secure)
         return response
 
     # --- auth surface ---
