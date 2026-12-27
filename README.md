@@ -25,6 +25,7 @@ verifiable snapshots and workpapers. The console, API, CLI, and MCP share one mo
 recorded synthetic data; no installation or connection to your systems.
 
 [Quick start](#quick-start) · [Product tour](#product-tour) ·
+[OCSF to controls](#ocsf-evidence-to-common-controls) ·
 [Self-host](#self-host) · [Connect evidence](#connect-evidence) ·
 [Frameworks](#frameworks) · [Documentation](#documentation)
 
@@ -148,6 +149,40 @@ Recorded lineage shows evidence presence, not a passing control.
 
 </details>
 
+## OCSF evidence to common controls
+
+Already on [OCSF](https://schema.ocsf.io/)? Keep your pipeline. GRC Lake reads
+OCSF tables with read-only queries and evaluates each event once against an open
+common control framework, instead of once per framework. Presets cover 12 OCSF
+event classes in Snowflake, Databricks, and ClickHouse, with BigQuery and Iceberg
+(including Amazon Security Lake) in preview. OCSF mapping is experimental: it is
+tested with synthetic events, not yet against a live OCSF lake.
+
+| OCSF event                   | Safeguard and question                                             | Maps to                                              |
+| ---------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------- |
+| Authentication (3002)        | `SG-MFASIGNIN-001`: did every observed sign-in use MFA?            | `SOC2-CC6.1`, `ISO27001-A.8.5`, `NIST-800-53-IA-2.1` |
+| Vulnerability Finding (2002) | `SG-VULNFINDINGS-001`: are provider-reported vulnerabilities open? | `SOC2-CC7.1`, `ISO27001-A.8.8`, `NIST-800-53-RA-5`   |
+| Compliance Finding (2003)    | `SG-CONFIGCHECK-001`: did the configuration check pass?            | `NIST-800-53-CM-6`                                   |
+
+Try it on the bundled synthetic events from a [source checkout](#quick-start):
+
+```bash
+uv run grc-lake lake map --dry-run --preset ocsf/authentication \
+  --table security_lake.sign_ins --input tests/fixtures/ocsf/ocsf_identity_events.json
+```
+
+- `user-alice` signed in with MFA: `pass`.
+- `user-bob` signed in without MFA: `open`, a finding to resolve.
+- `user-carol` has no MFA value: `observed`. Missing data never becomes a pass.
+
+These three safeguards report operating results now. Their framework mappings are
+**proposed**, so none can pass a requirement until a person
+[reviews the mapping](docs/MAPPING_REVIEW.md).
+
+[OCSF presets, stores, and limits](docs/BRING_YOUR_OWN_LAKE.md#ocsf-events-in-the-common-control-framework) ·
+[Common control framework](docs/COMMON_CONTROL_FRAMEWORK.md) ·
+[OSCAL export](docs/OSCAL_EXPORT.md)
+
 ## Architecture
 
 Read-only collection → version-pinned evaluation → assessment generations →
@@ -166,34 +201,6 @@ check each adapter's stage, permissions, and receipts in the
 
 For a real evaluation, use the [bounded pilot guide](docs/PILOT.md): one source,
 one independently checked result, then repeat collection and review.
-
-### Already on OCSF?
-
-Keep your existing ingestion pipeline. GRC Lake can run read-only queries against
-OCSF tables, retain a mapped copy, and evaluate imported rows. See
-[existing-lake setup and OCSF presets](docs/BRING_YOUR_OWN_LAKE.md#ocsf-events-in-the-common-control-framework)
-for supported stores, commands, and limits.
-
-<details>
-<summary>Example OCSF → safeguard → framework relationships</summary>
-
-These are example crosswalk links, not a claim that every mapping is reviewed.
-Rules conclude only what each event supports; missing review or evidence blocks a pass.
-
-```mermaid
-flowchart LR
-  A["OCSF Authentication 3002<br/>successful Logon, is_mfa"] --> S1["SG-IDENTITY-001<br/>Logical access and MFA"]
-  B["OCSF Account Change 3001<br/>Attach Policy"] --> S2["SG-IDENTITY-002<br/>Access review and<br/>recertification"]
-  G["OCSF Group Management 3006<br/>Add User, Assign Privileges"] --> S2
-  V["OCSF Vulnerability Finding 2002<br/>EC2 instance, ECR image"] --> S3["SG-VULNERABILITYMANAGEMENT-001<br/>Vulnerability management"]
-  C["OCSF Compliance Finding 2003<br/>EC2 instance"] --> S4["SG-CONFIGBASELINE-001<br/>Hardened configuration baselines"]
-  S1 --> R1["SOC 2 CC6.1 · NIST 800-53 IA-2<br/>CIS AWS 1.10 · …"]
-  S2 --> R2["SOC 2 CC6.2 · ISO 27001 A.8.2 · …"]
-  S3 --> R3["SOC 2 CC7.1 · ISO 27001 A.8.8<br/>NIST 800-53 RA-5 · …"]
-  S4 --> R4["NIST CSF PR.PS-01 · …"]
-```
-
-</details>
 
 ## Frameworks
 
