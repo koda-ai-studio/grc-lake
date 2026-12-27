@@ -12,6 +12,8 @@ Python package, Helm chart, and bundled web console.
 - Update the image's Python runtime package to the Wolfi build that fixes CVE-2026-147483.
 - Except CVE-2026-137940 (Pillow `ImageMath`, no fixed release, unused here) from the dependency audit. A test requires removing the exception when the locked Pillow version changes or `ImageMath` is used.
 
+- Move sign-in, account and hosted-plan routes out of `create_app` into routers with unchanged paths, scopes and OpenAPI, and enforce a function-size budget.
+
 ## 0.3.28 - 2026-12-12
 
 - Add bounded synchronous and asynchronous SDK cursor traversal for controls, control tests, evidence, assets and violations. Reject malformed pages and repeated cursors; positional cursors do not pin a snapshot.

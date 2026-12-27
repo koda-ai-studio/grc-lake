@@ -26,11 +26,10 @@ import weakref
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import partial
 from http import HTTPStatus
 from pathlib import Path
-from secrets import token_urlsafe
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -39,7 +38,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import Field, field_validator
+from pydantic import Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -51,35 +50,22 @@ from security_lakehouse.assessment import (
     build_current_posture,
     write_assessment_snapshot,
 )
-from security_lakehouse.auth.api_key_session import ApiKeySessionError, exchange_api_key_for_browser_session
 from security_lakehouse.auth.dependencies import auditor_view_requested, get_session, require_human, require_scope
 from security_lakehouse.auth.json_body import StrictJSONMiddleware
-from security_lakehouse.auth.oidc import OIDCLoginError, build_oauth, complete_oidc_login, load_oidc_config
-from security_lakehouse.auth.presentation import build_auth_methods_payload
+from security_lakehouse.auth.oidc import build_oauth, load_oidc_config
 from security_lakehouse.auth.rate_limit import RateLimitConfig
 from security_lakehouse.auth.rate_limit_redis import RateLimiterBackend, build_rate_limiter
 from security_lakehouse.auth.rbac import Identity, scopes_for_role
 from security_lakehouse.auth.request_audit import AnonymousAuditSampler, append_request_audit, should_audit_request
 from security_lakehouse.auth.saml import (
-    SAML_REQUEST_COOKIE,
-    SAML_REQUEST_MAX_AGE_SECONDS,
     DatabaseAssertionReplayCache,
-    SAMLLoginError,
     build_saml_auth,
-    complete_saml_login,
-    decode_saml_request_id,
-    email_from_saml_assertion,
-    encode_saml_request_id,
-    groups_from_saml_assertion,
     load_saml_config,
-    saml_request_data,
 )
 from security_lakehouse.auth.server_mode import assert_insecure_allowed as _assert_insecure_allowed
 from security_lakehouse.auth.server_mode import insecure_requested as _insecure_requested
 from security_lakehouse.auth.sessions import (
     SESSION_COOKIE,
-    decode_session_cookie,
-    encode_session_cookie,
     ensure_cookie_signing_configured,
 )
 from security_lakehouse.catalog import load_control_catalog
@@ -92,7 +78,7 @@ from security_lakehouse.db.base import (
     create_engine_for,
     session_factory,
 )
-from security_lakehouse.db.models import REMEDIATION_PRIORITIES, USER_ROLES, AgentRun, User
+from security_lakehouse.db.models import REMEDIATION_PRIORITIES, AgentRun, User
 from security_lakehouse.demo_links import build_demo_kit
 from security_lakehouse.evidence_provenance import contains_synthetic_evidence
 from security_lakehouse.execution_mode import run_in_server_mode, server_execution
@@ -120,20 +106,21 @@ from security_lakehouse.server_routes.payloads import (
     _redact_payload,
 )
 from security_lakehouse.server_routes.routers.access_reviews import build_access_reviews_router
+from security_lakehouse.server_routes.routers.accounts import build_accounts_router
+from security_lakehouse.server_routes.routers.hosted import build_hosted_router
 from security_lakehouse.server_routes.routers.insights import build_insights_router
 from security_lakehouse.server_routes.routers.policies import build_policies_router
 from security_lakehouse.server_routes.routers.remediation import build_remediation_router
 from security_lakehouse.server_routes.routers.risks import build_risks_router
 from security_lakehouse.server_routes.routers.saved_views import build_saved_views_router
+from security_lakehouse.server_routes.routers.sso import build_sso_router
 from security_lakehouse.server_routes.routers.tags import build_tags_router
 from security_lakehouse.server_routes.routers.vendor_risk import build_vendor_risk_router
 from security_lakehouse.server_routes.routers.webhooks import build_webhooks_router
 from security_lakehouse.server_routes.schemas.base import (
     MAX_LIST_ITEMS,
-    EmailStr,
     IdStr,
     NameStr,
-    SecretStr,
     TextStr,
     TokenStr,
 )
@@ -303,50 +290,9 @@ _require_evidence_request = require_scope("evidence_request")
 _require_mapping_review = require_scope("mapping_review")
 
 
-class CreateKeyRequest(_StrictModel):
-    user_email: str = Field(min_length=3, max_length=320)
-    name: str = Field(default="", max_length=80)
-    expires_in_days: int | None = Field(default=None, ge=1, le=3660)
-
-
-class UpdateUserRequest(_StrictModel):
-    role: TokenStr | None = None
-    is_active: bool | None = None
-    display_name: str | None = Field(default=None, max_length=120)
-
-
-class SessionFromKeyRequest(_StrictModel):
-    api_key: str = Field(min_length=8, max_length=512)
-
-
 class EscalateFreshnessRequest(_StrictModel):
     limit: int = Field(default=10, ge=1, le=100)
     statuses: list[TokenStr] = Field(default_factory=lambda: ["stale", "expired", "missing"], max_length=MAX_LIST_ITEMS)
-
-
-class CreateInviteRequest(_StrictModel):
-    email: EmailStr
-    role: TokenStr = "contributor"
-
-    @field_validator("role")
-    @classmethod
-    def _known_role(cls, value: str) -> str:
-        if value not in USER_ROLES:
-            raise ValueError(f"role must be one of {list(USER_ROLES)}")
-        return value
-
-
-class AcceptInviteRequest(_StrictModel):
-    token: SecretStr
-    display_name: NameStr = ""
-
-
-class SignupRequest(_StrictModel):
-    org_slug: IdStr
-    org_name: NameStr
-    admin_email: EmailStr
-    admin_name: NameStr = ""
-    plan_tier: TokenStr = "starter"
 
 
 class CreateAgentRunRequest(_StrictModel):
@@ -1477,546 +1423,9 @@ def create_app(lake_dir: str | Path, *, require_auth: bool = True) -> FastAPI:
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
 
-    # --- SSO (OIDC) ---
-    @app.get("/api/v1/auth/login")
-    async def sso_login(request: Request):
-        if app.state.oauth is None:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="OIDC SSO is not configured")
-        redirect_uri = runtime_env().get("GRC_LAKE_OIDC_REDIRECT_URL") or str(request.url_for("sso_callback"))
-        from security_lakehouse.auth.return_path import console_return_path
-
-        state = token_urlsafe(32)
-        targets = request.session.setdefault("console_return_paths", {})
-        while len(targets) >= 8:
-            targets.pop(next(iter(targets)))
-        targets[state] = console_return_path(request.query_params.get("return_to"))
-        while len(targets) > 1 and len(json.dumps(targets)) > 2200:
-            targets.pop(next(iter(targets)))
-        return await app.state.oauth.oidc.authorize_redirect(request, redirect_uri, state=state)
-
-    @app.get("/api/v1/auth/callback", name="sso_callback")
-    async def sso_callback(request: Request, session: Session = Depends(get_session)):
-        if app.state.oauth is None:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="OIDC SSO is not configured")
-        from security_lakehouse.auth.return_path import console_return_path
-
-        targets = request.session.get("console_return_paths", {})
-        try:
-            token = await app.state.oauth.oidc.authorize_access_token(request)
-        except Exception:  # noqa: BLE001 - authlib surfaces several OAuth error types
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="OIDC token exchange failed") from None
-        email = (token.get("userinfo") or {}).get("email", "")
-        email_verified = (token.get("userinfo") or {}).get("email_verified")
-        userinfo = token.get("userinfo") or {}
-        from security_lakehouse.auth.idp_roles import extract_claim_values
-
-        oidc_config = app.state.oidc_config
-        claim_values = extract_claim_values(userinfo, oidc_config.role_claim) if oidc_config else []
-        try:
-            _user, sess_token = complete_oidc_login(
-                session,
-                config=oidc_config,
-                email=email,
-                email_verified=email_verified,
-                idp_claim_values=claim_values,
-            )
-        except OIDCLoginError:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="OIDC login rejected") from None
-        session.commit()
-        target = targets.pop(request.query_params.get("state", ""), None)
-        response = RedirectResponse(url=console_return_path(target), status_code=status.HTTP_302_FOUND)
-        response.set_cookie(
-            SESSION_COOKIE,
-            encode_session_cookie(sess_token),
-            httponly=True,
-            secure=_COOKIE_SECURE,
-            samesite="lax",
-            path="/",
-        )
-        return response
-
-    @app.post("/api/v1/auth/logout")
-    def sso_logout(request: Request, session: Session = Depends(get_session)) -> JSONResponse:
-        cookie_raw = request.cookies.get(SESSION_COOKIE)
-        if cookie_raw:
-            session_token = decode_session_cookie(cookie_raw)
-            if session_token:
-                repository.revoke_user_session(session, session_token, now=datetime.now(UTC))
-                session.commit()
-        response = JSONResponse(api_v1.envelope("auth.logout", {"ok": True}))
-        response.delete_cookie(SESSION_COOKIE, path="/")
-        return response
-
-    # --- SSO (SAML) ---
-    @app.get("/api/v1/auth/saml/login")
-    def saml_login(request: Request):
-        if app.state.saml_config is None:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="SAML SSO is not configured")
-        auth = app.state.saml_auth_factory(
-            app.state.saml_config,
-            saml_request_data(
-                scheme=request.url.scheme,
-                host=request.url.netloc,
-                port=request.url.port,
-                path=request.url.path,
-                query=dict(request.query_params),
-            ),
-        )
-        response = RedirectResponse(url=auth.login(), status_code=status.HTTP_302_FOUND)
-        # The IdP returns the user with a cross-site POST, which drops a Lax cookie.
-        response.set_cookie(
-            SAML_REQUEST_COOKIE,
-            encode_saml_request_id(auth.get_last_request_id()),
-            max_age=SAML_REQUEST_MAX_AGE_SECONDS,
-            httponly=True,
-            secure=True,
-            samesite="none",
-            path="/api/v1/auth/saml",
-        )
-        return response
-
-    @app.get("/api/v1/auth/saml/metadata")
-    def saml_metadata(request: Request):
-        if app.state.saml_config is None:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="SAML SSO is not configured")
-        auth = app.state.saml_auth_factory(
-            app.state.saml_config,
-            saml_request_data(
-                scheme=request.url.scheme,
-                host=request.url.netloc,
-                port=request.url.port,
-                path=request.url.path,
-                query=dict(request.query_params),
-            ),
-        )
-        metadata = auth.get_settings().get_sp_metadata()
-        errors = auth.get_settings().validate_metadata(metadata)
-        if errors:
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="invalid SAML metadata")
-        return HTMLResponse(metadata, media_type="application/xml")
-
-    @app.post("/api/v1/auth/saml/acs")
-    async def saml_acs(request: Request, session: Session = Depends(get_session)):
-        if app.state.saml_config is None:
-            raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="SAML SSO is not configured")
-        body = await request.body()
-        auth = app.state.saml_auth_factory(
-            app.state.saml_config,
-            saml_request_data(
-                scheme=request.url.scheme,
-                host=request.url.netloc,
-                port=request.url.port,
-                path=request.url.path,
-                query=dict(request.query_params),
-                body=body,
-            ),
-        )
-        saml_config = app.state.saml_config
-        request_id = decode_saml_request_id(request.cookies.get(SAML_REQUEST_COOKIE))
-        if request_id is None and not saml_config.allow_idp_initiated:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="SAML response rejected")
-        auth.process_response(request_id=request_id)
-        errors = auth.get_errors()
-        if errors or not auth.is_authenticated():
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="SAML response rejected")
-        # python3-saml only compares InResponseTo when the response carries one.
-        if request_id is not None and auth.get_last_response_in_response_to() != request_id:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="SAML response rejected")
-        assertion_id = auth.get_last_assertion_id()
-        if not assertion_id or not await run_in_threadpool(
-            app.state.saml_replay_cache.check_and_store,
-            str(assertion_id),
-            not_on_or_after=auth.get_last_assertion_not_on_or_after(),
-            issuer=saml_config.idp_entity_id,
-        ):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="SAML response rejected")
-        try:
-            claim_values = groups_from_saml_assertion(
-                auth,
-                attribute_name=saml_config.role_attribute,
-            )
-            _user, sess_token = complete_saml_login(
-                session,
-                config=saml_config,
-                email=email_from_saml_assertion(auth),
-                idp_claim_values=claim_values,
-            )
-        except SAMLLoginError:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="SAML login rejected") from None
-        session.commit()
-        response = RedirectResponse(url="/console", status_code=status.HTTP_302_FOUND)
-        response.delete_cookie(SAML_REQUEST_COOKIE, path="/api/v1/auth/saml", secure=True, samesite="none")
-        response.set_cookie(
-            SESSION_COOKIE,
-            encode_session_cookie(sess_token),
-            httponly=True,
-            secure=_COOKIE_SECURE,
-            samesite="lax",
-            path="/",
-        )
-        return response
-
-    # --- auth surface ---
-    @app.get("/api/v1/auth/methods")
-    def auth_methods() -> JSONResponse:
-        return JSONResponse(
-            api_v1.envelope(
-                "auth.methods",
-                build_auth_methods_payload(
-                    require_auth=bool(app.state.require_auth),
-                    oidc_config=app.state.oidc_config,
-                    saml_config=app.state.saml_config,
-                ),
-            )
-        )
-
-    @app.get("/api/v1/auth/whoami")
-    def whoami(identity: Identity = Depends(_require_read)) -> JSONResponse:
-        from security_lakehouse.cloud_linking import link_delegation
-
-        with server_execution(identity.tenant_id):
-            delegation = link_delegation()
-        return JSONResponse(
-            api_v1.envelope(
-                "auth.whoami",
-                {
-                    "user_id": identity.user_id,
-                    "tenant_id": identity.tenant_id,
-                    "email": identity.email,
-                    "role": identity.role,
-                    "scopes": sorted(identity.scopes),
-                    "auth_method": identity.auth_method,
-                    # Connector forms need these to ask for delegated access and
-                    # suggest env-var names the hosted secret-ref policy accepts.
-                    "hosted": delegation["required"],
-                    "secret_ref_prefix": delegation["secret_ref_prefix"],
-                },
-            )
-        )
-
-    @app.get("/api/v1/auth/keys")
-    def list_keys(
-        identity: Identity = Depends(_require_admin),
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        keys = repository.list_api_keys(session, tenant_id=identity.tenant_id)
-        rows = [
-            {
-                "id": key.id,
-                "name": key.name,
-                "prefix": key.prefix,
-                "user_email": key.user.email,
-                "role": key.role,
-                "created_at": key.created_at.isoformat() if key.created_at else None,
-                "last_used_at": key.last_used_at.isoformat() if key.last_used_at else None,
-                "expires_at": key.expires_at.isoformat() if key.expires_at else None,
-                "revoked": key.revoked_at is not None,
-            }
-            for key in keys
-        ]
-        return JSONResponse(api_v1.envelope("auth.keys", rows, meta={"count": len(rows)}))
-
-    @app.post("/api/v1/auth/keys", status_code=status.HTTP_201_CREATED)
-    def create_key(
-        body: CreateKeyRequest,
-        identity: Identity = Depends(_require_admin),
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        user = repository.get_user_by_email(session, tenant_id=identity.tenant_id, email=body.user_email)
-        if user is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="user not found in tenant")
-        if user.id != identity.user_id:
-            raise HTTPException(status_code=403, detail="API keys can only be issued for the authenticated user")
-        from security_lakehouse.commercial.limits import UsageLimitError, assert_within_limit
-        from security_lakehouse.db.models import Tenant
-
-        tenant = session.get(Tenant, identity.tenant_id)
-        if tenant is not None:
-            try:
-                assert_within_limit(session, tenant=tenant, resource="api_keys")
-            except UsageLimitError as exc:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-        expires_at = None
-        if body.expires_in_days is not None:
-            expires_at = datetime.now(UTC) + timedelta(days=body.expires_in_days)
-        key, token = repository.create_api_key(
-            session, tenant_id=identity.tenant_id, user_id=user.id, name=body.name, expires_at=expires_at
-        )
-        session.commit()
-        return JSONResponse(
-            api_v1.envelope(
-                "auth.keys",
-                {
-                    "id": key.id,
-                    "name": key.name,
-                    "prefix": key.prefix,
-                    "user_email": user.email,
-                    "role": key.role,
-                    "created_at": key.created_at.isoformat() if key.created_at else None,
-                    "last_used_at": key.last_used_at.isoformat() if key.last_used_at else None,
-                    "expires_at": key.expires_at.isoformat() if key.expires_at else None,
-                    "revoked": key.revoked_at is not None,
-                    "token": token,
-                },
-            ),
-            status_code=status.HTTP_201_CREATED,
-        )
-
-    @app.delete("/api/v1/auth/keys/{key_id}")
-    def revoke_key(
-        key_id: str,
-        identity: Identity = Depends(_require_admin),
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        revoked = repository.revoke_api_key(session, tenant_id=identity.tenant_id, key_id=key_id, now=datetime.now(UTC))
-        if not revoked:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="key not found or already revoked")
-        session.commit()
-        return JSONResponse(api_v1.envelope("auth.keys", {"id": key_id, "revoked": True}))
-
-    @app.get("/api/v1/auth/users")
-    def list_users(
-        request: Request,
-        identity: Identity = Depends(_require_admin),
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        from security_lakehouse.auth.users_admin import list_tenant_users, user_to_dict
-
-        limit, offset = _page_window(_params(request))
-        data = [user_to_dict(row) for row in list_tenant_users(session, tenant_id=identity.tenant_id)]
-        return JSONResponse(
-            api_v1.collection_page_response(
-                "auth.users",
-                data[offset : offset + limit],
-                count=len(data),
-                limit=limit,
-                offset=offset,
-                sort=None,
-                filters={},
-            )
-        )
-
-    @app.patch("/api/v1/auth/users/{user_id}")
-    def update_user(
-        user_id: str,
-        body: UpdateUserRequest,
-        identity: Identity = Depends(_require_admin),
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        from security_lakehouse.auth.users_admin import (
-            UserAdminError,
-            UserNotFoundError,
-            update_tenant_user,
-            user_to_dict,
-        )
-
-        try:
-            row = update_tenant_user(
-                session,
-                tenant_id=identity.tenant_id,
-                user_id=user_id,
-                actor_user_id=identity.user_id,
-                role=body.role,
-                is_active=body.is_active,
-                display_name=body.display_name,
-            )
-        except UserNotFoundError as exc:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-        except UserAdminError as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-        session.commit()
-        return JSONResponse(api_v1.envelope("auth.users", user_to_dict(row)))
-
-    @app.post("/api/v1/auth/session-from-key")
-    def session_from_key(
-        body: SessionFromKeyRequest,
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        """Exchange a valid API key for a browser session cookie."""
-        try:
-            user, sess_token = exchange_api_key_for_browser_session(session, raw_token=body.api_key)
-        except ApiKeySessionError as exc:
-            detail = str(exc)
-            code = status.HTTP_403_FORBIDDEN if detail == "user is disabled" else status.HTTP_401_UNAUTHORIZED
-            raise HTTPException(status_code=code, detail=detail) from exc
-        session.commit()
-        response = JSONResponse(
-            api_v1.envelope(
-                "auth.session",
-                {
-                    "user_id": user.id,
-                    "tenant_id": user.tenant_id,
-                    "email": user.email,
-                    "role": user.role,
-                    "scopes": sorted(scopes_for_role(user.role)),
-                },
-            )
-        )
-        response.set_cookie(
-            SESSION_COOKIE,
-            encode_session_cookie(sess_token),
-            httponly=True,
-            secure=_COOKIE_SECURE,
-            samesite="lax",
-            path="/",
-        )
-        return response
-
-    # --- commercial hosted: pricing, signup, invites, usage, SCIM ---
-    @app.get("/api/v1/platform/pricing", tags=["commercial"])
-    def platform_pricing() -> JSONResponse:
-        from security_lakehouse.commercial import pricing as pricing_services
-
-        return JSONResponse(api_v1.envelope("platform.pricing", pricing_services.pricing_payload()))
-
-    @app.post("/api/v1/signup", status_code=status.HTTP_201_CREATED, tags=["commercial"])
-    def self_serve_signup(
-        request: Request,
-        body: SignupRequest,
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        from security_lakehouse.commercial import signup as signup_services
-
-        if not signup_services.self_serve_signup_enabled():
-            raise HTTPException(
-                status_code=status.HTTP_501_NOT_IMPLEMENTED,
-                detail="self-serve signup requires GRC_LAKE_COMMERCIAL_HOSTED=1 and GRC_LAKE_SELF_SERVE_SIGNUP=1",
-            )
-        secret = request.headers.get("X-GRC-Lake-Signup-Secret")
-        if secret is None:
-            secret = request.headers.get("X-TrustOps-Signup-Secret")
-        if not signup_services.verify_signup_secret(secret):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="invalid signup secret")
-        try:
-            data = signup_services.create_workspace(
-                session,
-                org_slug=body.org_slug,
-                org_name=body.org_name,
-                admin_email=body.admin_email,
-                admin_name=body.admin_name,
-                plan_tier=body.plan_tier,
-            )
-        except ValueError as exc:
-            detail = str(exc)
-            if "GRC_LAKE_" in detail or "self-serve signup requires" in detail:
-                raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=detail) from exc
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail) from exc
-        session.commit()
-        return JSONResponse(api_v1.envelope("signup", data), status_code=status.HTTP_201_CREATED)
-
-    @app.get("/api/v1/platform/features", tags=["commercial"])
-    def platform_features(identity: Identity = Depends(_require_read)) -> JSONResponse:
-        """Which commercial surfaces this server serves, so clients probe once instead of collecting 501s."""
-        from security_lakehouse.commercial.billing import billing_enabled
-        from security_lakehouse.commercial.email import commercial_hosted_enabled
-        from security_lakehouse.commercial.scim import scim_enabled
-
-        hosted = commercial_hosted_enabled()
-        data = {
-            "commercial_hosted": hosted,
-            "plan_usage": hosted,
-            "billing": billing_enabled(),
-            "scim": scim_enabled(),
-        }
-        return JSONResponse(api_v1.envelope("platform.features", data))
-
-    @app.get("/api/v1/platform/usage", tags=["commercial"])
-    def platform_usage(
-        identity: Identity = Depends(_require_admin),
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        from security_lakehouse.commercial import limits as limit_services
-        from security_lakehouse.commercial.email import commercial_hosted_enabled
-        from security_lakehouse.db.models import Tenant
-
-        if not commercial_hosted_enabled():
-            raise HTTPException(
-                status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="plan usage requires commercial hosting"
-            )
-        tenant = session.get(Tenant, identity.tenant_id)
-        if tenant is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="tenant not found")
-        return JSONResponse(api_v1.envelope("platform.usage", limit_services.usage_summary(session, tenant=tenant)))
-
-    @app.get("/api/v1/invites", tags=["commercial"])
-    def list_invites_route(
-        request: Request,
-        identity: Identity = Depends(_require_admin),
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        from security_lakehouse.commercial import invites as invite_services
-
-        params = _params(request)
-        limit_raw = (params.get("limit") or ["100"])[0]
-        try:
-            limit = int(limit_raw)
-        except ValueError:
-            limit = 100
-        rows = invite_services.list_invites(session, tenant_id=identity.tenant_id, limit=limit)
-        data = [invite_services.invite_to_dict(row) for row in rows]
-        return JSONResponse(api_v1.envelope("invites", data, meta={"count": len(data)}))
-
-    @app.post("/api/v1/invites", status_code=status.HTTP_201_CREATED, tags=["commercial"])
-    def create_invite_route(
-        body: CreateInviteRequest,
-        identity: Identity = Depends(_require_admin),
-        session: Session = Depends(get_session),
-    ) -> JSONResponse:
-        from security_lakehouse.commercial import invites as invite_services
-        from security_lakehouse.commercial.limits import UsageLimitError
-
-        try:
-            row, _token = invite_services.create_invite(
-                session,
-                tenant_id=identity.tenant_id,
-                email=body.email,
-                role=body.role,
-                invited_by=identity.email,
-            )
-        except UsageLimitError as exc:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-        except ValueError as exc:
-            detail = str(exc)
-            code = (
-                status.HTTP_501_NOT_IMPLEMENTED
-                if "GRC_LAKE_COMMERCIAL_HOSTED" in detail
-                else status.HTTP_400_BAD_REQUEST
-            )
-            raise HTTPException(status_code=code, detail=detail) from exc
-        session.commit()
-        return JSONResponse(
-            api_v1.envelope("invites", invite_services.invite_to_dict(row)),
-            status_code=status.HTTP_201_CREATED,
-        )
-
-    @app.post("/api/v1/invites/accept", tags=["commercial"])
-    def accept_invite_route(body: AcceptInviteRequest, session: Session = Depends(get_session)) -> JSONResponse:
-        from security_lakehouse.commercial import invites as invite_services
-        from security_lakehouse.commercial.limits import UsageLimitError
-
-        try:
-            data = invite_services.accept_invite(session, token=body.token, display_name=body.display_name)
-        except UsageLimitError as exc:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-        except invite_services.InviteConflictError as exc:
-            session.rollback()
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-        except invite_services.InviteExpiredError as exc:
-            session.commit()
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-        except ValueError as exc:
-            detail = str(exc)
-            if "GRC_LAKE_COMMERCIAL_HOSTED" in detail:
-                raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=detail) from exc
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail) from exc
-        session.commit()
-        return JSONResponse(api_v1.envelope("invites.accept", data))
-
-    @app.get("/api/v1/platform/scim", tags=["commercial"])
-    def scim_platform_config(identity: Identity = Depends(_require_admin)) -> JSONResponse:
-        from security_lakehouse.commercial import scim as scim_services
-
-        return JSONResponse(api_v1.envelope("platform.scim", scim_services.scim_config()))
+    app.include_router(build_sso_router(app_state=app.state, cookie_secure=_COOKIE_SECURE))
+    app.include_router(build_accounts_router(cookie_secure=_COOKIE_SECURE))
+    app.include_router(build_hosted_router())
 
     @app.get("/api/v1/evidence/freshness/summary", tags=["platform"])
     def evidence_freshness_summary(
