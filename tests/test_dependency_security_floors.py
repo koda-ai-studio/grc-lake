@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -47,3 +48,21 @@ def test_runtime_python_package_includes_the_cve_2026_147483_fix() -> None:
     )
     snapshot = pins["python-3.14-base"].split("_git", 1)[1].split("-r", 1)[0]
     assert snapshot >= "20261216"
+
+
+def test_the_only_audit_exception_is_the_unfixed_pillow_imagemath_advisory() -> None:
+    for path in (".github/workflows/ci.yml", "Makefile"):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        assert re.findall(r"--ignore-vuln[ =](\S+)", text) == ["CVE-2026-137940"], path
+
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    [locked] = [p["version"] for p in lock["package"] if p["name"] == "pillow"]
+    assert locked == "13.0.0", "Pillow changed: remove the CVE-2026-137940 audit exception and this test"
+
+    users = [
+        str(path.relative_to(ROOT))
+        for folder in ("src", "tools")
+        for path in (ROOT / folder).rglob("*.py")
+        if "ImageMath" in path.read_text(encoding="utf-8")
+    ]
+    assert users == [], "The CVE-2026-137940 audit exception assumes ImageMath is never used"

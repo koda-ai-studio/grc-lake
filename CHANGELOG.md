@@ -8,6 +8,7 @@ Python package, Helm chart, and bundled web console.
 - Report safeguard bindings the CCF evaluator cannot judge in `lake map --dry-run` as `unevaluable_safeguards`, and document that the OCSF presets' four bound safeguards have no evidence contract and therefore stay `not_evaluated`.
 - Require snowflake-connector-python 5.2.0 to exclude the `write_pandas` identifier injection in GHSA-wfjf-896m-7r59, and update the console build's postcss-selector-parser to 7.1.8.
 - Update the image's Python runtime package to the Wolfi build that fixes CVE-2026-147483.
+- Except CVE-2026-137940 (Pillow `ImageMath`, no fixed release, unused here) from the dependency audit. A test requires removing the exception when the locked Pillow version changes or `ImageMath` is used.
 
 ## 0.3.28 - 2026-12-12
 
