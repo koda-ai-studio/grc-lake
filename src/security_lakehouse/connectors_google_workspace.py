@@ -47,6 +47,7 @@ GROUP_CONTROLS = ["SOC2-CC6.1", "ISO27001-A.5.15"]
 # keeps an unknown enrollment from leaving a pass. Account lifecycle, group roles
 # and observations stay unbound.
 IDENTITY_SAFEGUARD = "SG-IDENTITY-001"
+ENROLLMENT_SAFEGUARD = "SG-MFAENROLLMENT-001"
 BINDABLE_STATUSES = {"pass", "open", "not_evaluated"}
 
 # Directory API base URL for the Admin SDK Directory resource.
@@ -430,7 +431,7 @@ def _mfa_event(
         },
     )
     if status in BINDABLE_STATUSES:
-        row["safeguard_ids"] = [IDENTITY_SAFEGUARD]
+        row["safeguard_ids"] = [IDENTITY_SAFEGUARD, ENROLLMENT_SAFEGUARD]
     return row
 
 

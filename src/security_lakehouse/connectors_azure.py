@@ -121,6 +121,7 @@ class AssessmentSafeguard:
 # asset type is one it accepts; every other assessment keeps its verdict
 # unbound. Subscription-scoped keys land on the subscription (account_config),
 # resource-scoped keys on the resource (cloud_resource).
+CONFIG_CHECK_SAFEGUARD = "SG-CONFIGCHECK-001"
 _IDENTITY = AssessmentSafeguard("SG-IDENTITY-001", "account_config", IDENTITY_SAFEGUARD_CONTROLS)
 _DATA_PROTECTION = AssessmentSafeguard("SG-DATAPROTECTION-001", "cloud_resource", DATA_PROTECTION_CONTROLS)
 DEFENDER_ASSESSMENT_SAFEGUARDS: dict[str, AssessmentSafeguard] = {
@@ -675,7 +676,7 @@ def _assessment_event(
         },
     )
     if mapping is not None and status in BINDABLE_STATUSES:
-        row["safeguard_ids"] = [mapping.safeguard_id]
+        row["safeguard_ids"] = [CONFIG_CHECK_SAFEGUARD, mapping.safeguard_id]
     return row
 
 

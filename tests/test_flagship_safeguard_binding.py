@@ -132,7 +132,8 @@ def test_aws_bindings_accept_the_asset_type_and_stay_inside_the_crosswalk(tmp_pa
     bound = [row for row in read_jsonl(tmp_path / CONNECTOR_RAW_FILE) if row.get("safeguard_ids")]
     assert {row["event_type"] for row in bound} == {"aws.iam.mfa_enrollment", "aws.iam.password_policy"}
     for row in bound:
-        assert row["safeguard_ids"] == [IDENTITY]
+        narrow = "SG-MFAENROLLMENT-001" if row["event_type"] == "aws.iam.mfa_enrollment" else "SG-CONFIGCHECK-001"
+        assert row["safeguard_ids"] == sorted([IDENTITY, narrow])
         assert row["entity"]["asset_type"] in definition["asset_types"]
         assert set(row["controls"]) <= crosswalk
 
@@ -160,7 +161,7 @@ def test_github_compliant_protection_does_not_attest_untyped_change_approval(tmp
 
     event = _change_approval(lake)
     assert event["status"] == "pass"
-    assert event["safeguard_ids"] == [CHANGE_APPROVAL]
+    assert event["safeguard_ids"] == ["SG-BRANCHAPPROVAL-001", CHANGE_APPROVAL]
     assessment = _assessment(lake)
     _assert_untyped(assessment, CHANGE_APPROVAL)
     # The observation records stay observations.
@@ -239,4 +240,4 @@ def test_operator_bindings_merge_with_connector_bindings(tmp_path: Path) -> None
     )
     mfa = [row for row in read_jsonl(tmp_path / CONNECTOR_RAW_FILE) if row["event_type"] == "aws.iam.mfa_enrollment"]
     assert mfa
-    assert all(row["safeguard_ids"] == ["SG-IDENTITY-001", "SG-IDENTITY-002"] for row in mfa)
+    assert all(row["safeguard_ids"] == ["SG-IDENTITY-001", "SG-IDENTITY-002", "SG-MFAENROLLMENT-001"] for row in mfa)

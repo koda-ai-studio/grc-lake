@@ -114,7 +114,7 @@ def test_unhealthy_assessment_stays_open_without_attesting_an_untyped_safeguard(
     # lands on the inventoried resource asset, not a second asset.
     secure_transfer = rows[(STORAGE_ASSET, SECURE_TRANSFER)]
     assert secure_transfer["status"] == "open"
-    assert secure_transfer["safeguard_ids"] == ["SG-DATAPROTECTION-001"]
+    assert secure_transfer["safeguard_ids"] == ["SG-CONFIGCHECK-001", "SG-DATAPROTECTION-001"]
     assert secure_transfer["entity"]["asset_type"] == "cloud_resource"
 
     safeguard, results = _safeguard(lake, "SG-DATAPROTECTION-001")
@@ -435,7 +435,7 @@ def test_cli_resource_details_casing_is_accepted() -> None:
     rows = connectors_azure.collect_azure_evidence(client)  # type: ignore[arg-type]
     verdict = next(r for r in rows if r["event_type"] == ASSESSMENT)
     assert verdict["entity"]["asset_id"] == STORAGE_ASSET
-    assert verdict["safeguard_ids"] == ["SG-DATAPROTECTION-001"]
+    assert verdict["safeguard_ids"] == ["SG-CONFIGCHECK-001", "SG-DATAPROTECTION-001"]
 
 
 def test_assessment_mapping_stays_inside_each_safeguard_definition() -> None:

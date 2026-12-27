@@ -67,6 +67,7 @@ DEFAULT_MAX_TEST_AGE = timedelta(days=7)
 # verdict row never carries a framework claim outside the bound safeguard.
 VULNERABILITY_CONTROLS = ["SOC2-CC7.1", "ISO27001-A.8.8", "NIST-800-53-RA-5", "NIST-800-53-SI-2"]
 VULNERABILITY_SAFEGUARD = "SG-VULNERABILITYMANAGEMENT-001"
+VULNERABILITY_FINDINGS_SAFEGUARD = "SG-VULNFINDINGS-001"
 VULNERABILITY_ISSUE_TYPES = frozenset({"package_vulnerability", "code"})
 # OS package managers of container image projects; other project types scan source.
 CONTAINER_PROJECT_TYPES = frozenset({"apk", "deb", "rpm", "linux"})
@@ -563,7 +564,7 @@ def _event(
         "attributes": attributes,
     }
     if bound:
-        row["safeguard_ids"] = [VULNERABILITY_SAFEGUARD]
+        row["safeguard_ids"] = [VULNERABILITY_SAFEGUARD, VULNERABILITY_FINDINGS_SAFEGUARD]
     return row
 
 
