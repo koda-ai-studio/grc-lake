@@ -205,10 +205,12 @@ jobs:
         run: uv sync --frozen --all-extras
       - name: pip-audit (Python deps)
         # Audit resolved deps from uv.lock, skipping the local editable
-        # package (not on PyPI). Fails CI on any known CVE.
+        # package (not on PyPI). Fails CI on any known CVE except one with no
+        # fixed Pillow release: it needs ImageMath, which nothing here uses.
+        # tests/test_dependency_security_floors.py flags when to remove it.
         run: |
           uv export --all-extras --no-emit-project --format requirements-txt --no-hashes > /tmp/reqs.txt
-          uv run pip-audit --strict -r /tmp/reqs.txt
+          uv run pip-audit --strict --ignore-vuln CVE-2026-137940 -r /tmp/reqs.txt
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
