@@ -14,7 +14,7 @@ from security_lakehouse import connectors_iceberg as ice
 from security_lakehouse.connector_state import append_config_event, configure_payload_error
 from security_lakehouse.connectors import load_connector_catalog, validate_connector_catalog
 from security_lakehouse.io import read_jsonl
-from security_lakehouse.lake_mapping import resolve_mapping_ref
+from security_lakehouse.lake_mapping import map_rows, resolve_mapping_ref
 from security_lakehouse.local_paths import LOCAL_ROOT_ENV
 from security_lakehouse.validation import validate_raw_events
 
@@ -91,6 +91,23 @@ def test_iceberg_reader_pushes_filters_and_watermark_and_orders_rows(sql_catalog
     # class 3002 is filtered by class_uid, day 20 by the watermark; order is by time_dt
     assert [row["metadata"]["uid"] for row in rows] == ["d", "b"]
     assert rows[0]["time_dt"] == "2026-09-21T12:00:00Z"
+
+
+def test_iceberg_reader_bounds_timestamp_columns_without_a_zone_as_utc(sql_catalog: Any) -> None:
+    schema = pa.schema(
+        [field if field.name != "time_dt" else pa.field("time_dt", pa.timestamp("us")) for field in SCHEMA]
+    )
+    rows = [_row(uid, day) for uid, day in (("before", 1), ("after", 5))]
+    for row in rows:
+        row["time_dt"] = row["time_dt"].replace(tzinfo=None)
+    table = sql_catalog.create_table("sec.naive_time", schema=schema)
+    table.append(pa.Table.from_pylist(rows, schema=schema))
+    spec = _api_spec("sec.naive_time")
+    since = rows[1]["time_dt"].replace(tzinfo=UTC)
+    fetched = _reader(sql_catalog).fetch_mapping_rows(spec, since=since.isoformat(), limit=10)
+    assert [row["metadata"]["uid"] for row in fetched] == ["after"]
+    [event] = map_rows(spec, fetched, since=since.isoformat()).events
+    assert datetime.fromisoformat(event["event_time"].replace("Z", "+00:00")) == since
 
 
 def test_iceberg_reader_limit_keeps_the_oldest_rows(sql_catalog: Any) -> None:
