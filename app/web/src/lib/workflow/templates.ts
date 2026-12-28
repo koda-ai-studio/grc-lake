@@ -22,10 +22,12 @@ const node = (
   params: Record<string, unknown>,
   x: number,
   y: number,
+  for_each?: string,
 ): WorkflowNode => ({
   id,
   node_type,
   params,
+  ...(for_each ? { for_each } : {}),
   position: { x, y },
 });
 
@@ -60,27 +62,78 @@ export const WORKFLOW_TEMPLATES: WorkflowTemplate[] = [
     edges: [edge("t", "c"), edge("c", "s", "failed")],
   },
   {
-    id: "auto-assign-new-violation",
-    name: "Auto-assign a new high-severity violation",
+    id: "findings-to-fix-tasks",
+    name: "Findings to fix tasks",
     description:
-      "Triage every new violation by assigning it to the asset owner and flipping its state to triaged.",
+      "Each time new evidence lands, retest open fix tasks and propose a task for every new high-severity finding. Nothing is opened until someone approves, and a person still verifies each fix.",
+    tags: ["remediation", "approval"],
+    nodes: [
+      node("t", "trigger.evidence_changed", {}, 90, 220),
+      node("retest", "check.task_retests", {}, 350, 100),
+      node(
+        "find",
+        "check.open_findings",
+        { minimum_severity: "high" },
+        350,
+        320,
+      ),
+      node(
+        "gate",
+        "gate.approval",
+        { title: "Open fix tasks for these findings" },
+        640,
+        320,
+      ),
+      node(
+        "task",
+        "action.create_task",
+        {
+          violation_id: "{{item.violation_id}}",
+          owner: "{{item.asset_owner}}",
+          due_in_days: 14,
+        },
+        930,
+        320,
+        "find",
+      ),
+    ],
+    edges: [
+      edge("t", "retest"),
+      edge("t", "find"),
+      edge("find", "gate", "failed"),
+      edge("gate", "task"),
+    ],
+  },
+  {
+    id: "auto-assign-new-violation",
+    name: "Auto-assign new high-severity findings",
+    description:
+      "Assign each new high-severity finding to its asset owner and mark it triaged. Findings already triaged or with a fix task are left alone.",
     tags: ["triage"],
     nodes: [
       node("t", "trigger.evidence_changed", {}, 120, 140),
       node(
-        "a",
-        "action.assign_owner",
-        {
-          violation_id: "{{t.output.matched ? 'auto' : ''}}",
-          assignee: "appsec",
-          state: "triaged",
-          note: "auto-assigned by workflow",
-        },
+        "find",
+        "check.open_findings",
+        { minimum_severity: "high", untriaged_only: true },
         380,
         140,
       ),
+      node(
+        "a",
+        "action.assign_owner",
+        {
+          violation_id: "{{item.violation_id}}",
+          assignee: "{{item.asset_owner}}",
+          state: "triaged",
+          note: "auto-assigned by workflow",
+        },
+        640,
+        140,
+        "find",
+      ),
     ],
-    edges: [edge("t", "a", "passed")],
+    edges: [edge("t", "find"), edge("find", "a", "failed")],
   },
   {
     id: "weekly-trust-digest",

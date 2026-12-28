@@ -208,8 +208,35 @@ function toApiNodes(nodes: FlowNode[]): WorkflowNode[] {
     id: n.id,
     node_type: n.data.node_type,
     params: n.data.params,
+    ...(n.data.for_each ? { for_each: n.data.for_each } : {}),
     position: n.position,
   }));
+}
+
+/** Steps before `nodeId` that output a list, so an action can repeat over it. */
+function upstreamLists(
+  nodeId: string | null,
+  editor: Editor,
+  specByType: Map<string, ActionSpec>,
+): { id: string; label: string }[] {
+  const upstream = new Set<string>();
+  const pending = nodeId ? [nodeId] : [];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    for (const edge of editor.edges) {
+      if (edge.target === current && !upstream.has(edge.source)) {
+        upstream.add(edge.source);
+        pending.push(edge.source);
+      }
+    }
+  }
+  return editor.nodes
+    .filter(
+      (n) =>
+        upstream.has(n.id) &&
+        specByType.get(n.data.node_type)?.output_schema.items === "list",
+    )
+    .map((n) => ({ id: n.id, label: n.data.label }));
 }
 
 function toApiEdges(edges: Edge[]) {
@@ -347,6 +374,20 @@ export default function AutomationPage() {
 
   const flash = useCallback((msg: string) => notify.success(msg), []);
 
+  const decide = async (
+    what: string,
+    request: () => Promise<{ run: WorkflowRun }>,
+    done: (result: string) => string,
+  ) => {
+    try {
+      const { run: next } = await request();
+      setLastRun(next);
+      flash(done(next.result.toUpperCase()));
+    } catch (err) {
+      notify.error(`${what} failed: ${(err as Error).message}`);
+    }
+  };
+
   // Sync the editor whenever the user selects a different workflow.
   useEffect(() => {
     if (activeId === NEW_WORKFLOW_ID) return;
@@ -419,6 +460,17 @@ export default function AutomationPage() {
     },
     [editor.nodes.length],
   );
+
+  const updateNodeLoop = useCallback((id: string, forEach: string) => {
+    setEditor((e) => ({
+      ...e,
+      nodes: e.nodes.map((n) =>
+        n.id === id
+          ? { ...n, data: { ...n.data, for_each: forEach || undefined } }
+          : n,
+      ),
+    }));
+  }, []);
 
   const updateNodeParams = useCallback(
     (id: string, params: Record<string, unknown>) => {
@@ -530,6 +582,10 @@ export default function AutomationPage() {
   const selectedSpec = selected
     ? (specByType.get(selected.data.node_type) ?? null)
     : null;
+  const loopSources = useMemo(
+    () => upstreamLists(selectedNode, editor, specByType),
+    [selectedNode, editor, specByType],
+  );
   const selectedRunResult = useMemo(() => {
     if (!lastRun || !selectedNode) return null;
     const match = lastRun.node_results.find((r) => r.node_id === selectedNode);
@@ -757,6 +813,8 @@ export default function AutomationPage() {
             lastResult={selectedRunResult}
             onClose={() => setSelectedNode(null)}
             onUpdateParams={updateNodeParams}
+            loopSources={loopSources}
+            onUpdateLoop={updateNodeLoop}
             onDelete={deleteNode}
           />
         </div>
@@ -839,35 +897,32 @@ export default function AutomationPage() {
           }
           onRetry={
             lastRun.run_id
-              ? async () => {
-                  const { run: next } = await retryRun.mutateAsync(
-                    lastRun.run_id!,
-                  );
-                  setLastRun(next);
-                  flash(`Retry ${next.result.toUpperCase()}.`);
-                }
+              ? () =>
+                  decide(
+                    "Retry",
+                    () => retryRun.mutateAsync(lastRun.run_id!),
+                    (result) => `Retry ${result}.`,
+                  )
               : undefined
           }
           onApprove={
             lastRun.run_id
-              ? async () => {
-                  const { run: next } = await approveRun.mutateAsync({
-                    runId: lastRun.run_id!,
-                  });
-                  setLastRun(next);
-                  flash(`Approved — run ${next.result.toUpperCase()}.`);
-                }
+              ? () =>
+                  decide(
+                    "Approval",
+                    () => approveRun.mutateAsync({ runId: lastRun.run_id! }),
+                    (result) => `Approved — run ${result}.`,
+                  )
               : undefined
           }
           onReject={
             lastRun.run_id
-              ? async () => {
-                  const { run: next } = await rejectRun.mutateAsync({
-                    runId: lastRun.run_id!,
-                  });
-                  setLastRun(next);
-                  flash("Run rejected.");
-                }
+              ? () =>
+                  decide(
+                    "Rejection",
+                    () => rejectRun.mutateAsync({ runId: lastRun.run_id! }),
+                    () => "Run rejected.",
+                  )
               : undefined
           }
         />

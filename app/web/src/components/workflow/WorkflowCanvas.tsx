@@ -45,6 +45,7 @@ interface NodeData extends Record<string, unknown> {
   kind: "trigger" | "check" | "gate" | "action";
   node_type: string;
   params: Record<string, unknown>;
+  for_each?: string;
   runResult?: "ok" | "error" | "skipped" | null;
   runPending?: boolean;
 }
@@ -193,7 +194,9 @@ function NodeCard({ data, selected }: NodeProps<FlowNode>) {
 
         {/* node_type subtitle when no run result */}
         {!data.runResult && (
-          <div className="mt-1 text-[10px] text-muted">{data.node_type}</div>
+          <div className="mt-1 text-[10px] text-muted">
+            {data.for_each ? "Repeats for each item" : data.node_type}
+          </div>
         )}
       </div>
 
@@ -212,6 +215,7 @@ const nodeTypes: NodeTypes = { trustops: NodeCard };
 function inferKind(nodeType: string): NodeData["kind"] {
   if (nodeType.startsWith("trigger.")) return "trigger";
   if (nodeType.startsWith("check.")) return "check";
+  if (nodeType.startsWith("gate.")) return "gate";
   return "action";
 }
 
@@ -341,6 +345,7 @@ export function toFlowNode(
       kind: (action?.kind ?? fallbackKind) as NodeData["kind"],
       node_type: node.node_type,
       params: node.params ?? {},
+      for_each: node.for_each,
     },
   };
 }

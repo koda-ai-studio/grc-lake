@@ -36,7 +36,6 @@ from security_lakehouse.assessment import (
     SnapshotIntegrityError,
     SnapshotWrittenHook,
     build_current_posture,
-    build_violations,
     load_snapshot,
     posture_as_of,
     verify_snapshot_chain,
@@ -98,7 +97,7 @@ from security_lakehouse.mappings import (
 )
 from security_lakehouse.oscal import build_assessment_results, build_component_definition
 from security_lakehouse.projected_reads import read_projection
-from security_lakehouse.read_cache import DerivedCache, copy_rows, input_versions, json_copy
+from security_lakehouse.read_cache import copy_rows, json_copy
 from security_lakehouse.readiness import build_readiness_view
 from security_lakehouse.safeguards import (
     PENDING_STATES,
@@ -111,6 +110,7 @@ from security_lakehouse.safeguards import (
 from security_lakehouse.tracking import ALLOWED_STATES, append_event, latest_state, list_events, verify_tracking_chain
 from security_lakehouse.trust_share import create_share, list_shares, revoke_share
 from security_lakehouse.verification import NO_SILVER_RECORD, verify_event
+from security_lakehouse.violation_rows import violations_with_framework
 from security_lakehouse.workflows import (
     ApprovalConflict,
     action_catalog,
@@ -254,8 +254,6 @@ DEFAULT_PAGED: frozenset[str] = frozenset({"/api/v1/graph", "/api/v1/repo-graph"
 
 
 # Route -> (resource name, loader) for endpoints returning a row collection.
-_VIOLATION_INPUTS = ("silver/normalized_events.jsonl", "gold/asset_risk.jsonl", "gold/control_posture.jsonl")
-_VIOLATION_ROWS: DerivedCache[list[JsonObject]] = DerivedCache(max_entries=8, per_root=1)
 
 
 def _with_graph_node(rows: list[JsonObject]) -> list[JsonObject]:
@@ -263,23 +261,6 @@ def _with_graph_node(rows: list[JsonObject]) -> list[JsonObject]:
     from security_lakehouse.investigation_graph import asset_node_id
 
     return [{**row, "graph_node_id": asset_node_id(row)} for row in rows]
-
-
-def _violations_with_framework(lake: Path) -> list[JsonObject]:
-    """Open violations joined to their framework, shared read-only per input version."""
-    return _VIOLATION_ROWS.get(
-        lake, "violations", input_versions(lake, _VIOLATION_INPUTS), lambda: _build_violations_with_framework(lake)
-    )
-
-
-def _build_violations_with_framework(lake: Path) -> list[JsonObject]:
-    rows, _summary = build_violations(
-        iter_jsonl(lake / "silver" / "normalized_events.jsonl", missing_ok=True), asset_names=load_asset_names(lake)
-    )
-    controls = {
-        r["control_id"]: r for r in read_jsonl(lake / "gold/control_posture.jsonl", missing_ok=True, base_dir=lake)
-    }
-    return [{**row, "framework": controls.get(row["control_id"], {}).get("framework", "unknown")} for row in rows]
 
 
 COLLECTION_LOADERS: dict[str, tuple[str, Callable[[Path], list[JsonObject]]]] = {
@@ -317,7 +298,7 @@ COLLECTION_LOADERS: dict[str, tuple[str, Callable[[Path], list[JsonObject]]]] = 
         "assets",
         lambda lake: _with_graph_node(read_jsonl(lake / "gold" / "asset_risk.jsonl", missing_ok=True, base_dir=lake)),
     ),
-    "/api/v1/violations": ("violations", _violations_with_framework),
+    "/api/v1/violations": ("violations", violations_with_framework),
     "/api/v1/snapshots": ("snapshots", list_snapshots),
     "/api/v1/ingestion/eval/runs": ("ingestion.eval.runs", list_eval_runs),
     "/api/v1/platform/ai-governance/inventory": (
@@ -2255,6 +2236,7 @@ def handle_post(
                 node_type=str(payload.get("node_type") or ""),
                 params=payload.get("params") or {},
                 on_snapshot_written=on_snapshot_written,
+                actor=str(payload.get("actor") or "console"),
             )
         except (ValueError, TypeError):
             return HTTPStatus.BAD_REQUEST, error_envelope(

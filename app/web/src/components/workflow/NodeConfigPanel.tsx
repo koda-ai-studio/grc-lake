@@ -28,6 +28,8 @@ interface Props {
   } | null;
   onClose: () => void;
   onUpdateParams: (id: string, params: Record<string, unknown>) => void;
+  loopSources: { id: string; label: string }[];
+  onUpdateLoop: (id: string, forEach: string) => void;
   onDelete: (id: string) => void;
 }
 
@@ -49,6 +51,8 @@ export function NodeConfigPanel({
   lastResult,
   onClose,
   onUpdateParams,
+  loopSources,
+  onUpdateLoop,
   onDelete,
 }: Props) {
   const test = useTestAction();
@@ -149,6 +153,40 @@ export function NodeConfigPanel({
           </section>
         )}
 
+        {spec.kind === "action" &&
+          (loopSources.length > 0 || node.data.for_each) && (
+            <label className="mb-4 grid gap-1 text-xs font-semibold uppercase tracking-wide text-muted">
+              <span>Repeat for each</span>
+              <select
+                value={node.data.for_each ?? ""}
+                onChange={(e) => onUpdateLoop(node.id, e.target.value)}
+                className="rounded-lg border border-line bg-surface px-3 py-2 text-sm font-normal normal-case text-ink focus:outline-none focus:ring-1 focus:ring-brand"
+              >
+                <option value="">Run once</option>
+                {loopSources.map((source) => (
+                  <option key={source.id} value={source.id}>
+                    Item from {source.label}
+                  </option>
+                ))}
+                {node.data.for_each &&
+                  !loopSources.some((s) => s.id === node.data.for_each) && (
+                    <option value={node.data.for_each}>
+                      Disconnected step ({node.data.for_each})
+                    </option>
+                  )}
+              </select>
+              {node.data.for_each && (
+                <span className="font-normal normal-case">
+                  Read fields as{" "}
+                  <code className="text-ink">
+                    &#123;&#123;item.violation_id&#125;&#125;
+                  </code>
+                  . Use Preview to try this step.
+                </span>
+              )}
+            </label>
+          )}
+
         <section className="grid gap-3">
           <div className="text-xs font-semibold uppercase tracking-wide text-muted">
             Parameters
@@ -248,7 +286,7 @@ export function NodeConfigPanel({
           variant="primary"
           size="sm"
           onClick={runTest}
-          disabled={test.isPending}
+          disabled={test.isPending || Boolean(node.data.for_each)}
         >
           {test.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" />
