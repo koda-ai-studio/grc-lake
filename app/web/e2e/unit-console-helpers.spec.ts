@@ -77,6 +77,7 @@ test.describe("status display map", () => {
     expect(displayLabel("disabled")).toBe("Disabled");
     expect(displayLabel("in_progress")).toBe("In progress");
     expect(displayLabel("never_pulled")).toBe("Never pulled");
+    expect(displayLabel("iam_role")).toBe("IAM role");
     expect(displayLabel("action_required")).toBe("Action required");
     expect(displayLabel("needs_changes")).toBe("Needs changes");
     expect(displayLabel("")).toBe("");

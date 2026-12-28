@@ -192,6 +192,11 @@ const interactions = {
     await page.getByRole("button", { name: /Review finding/ }).first().click();
     await interactions["dialog-tabs"]();
   },
+  "asset-drawer": async () => {
+    await page.getByTestId("row-open").first().click();
+    await page.getByRole("dialog").waitFor({ timeout: 15_000 });
+    await settle();
+  },
   graph: async () => {
     await page.keyboard.press("Escape");
     const node = page.locator(

@@ -56,6 +56,7 @@ def _silver(asset_type: str) -> dict:
     return {
         "asset_id": "a1",
         "asset_type": asset_type,
+        "source": "aws",
         "asset_owner": "sec",
         "environment": "prod",
         "status": "ok",

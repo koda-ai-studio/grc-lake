@@ -258,6 +258,13 @@ _VIOLATION_INPUTS = ("silver/normalized_events.jsonl", "gold/asset_risk.jsonl", 
 _VIOLATION_ROWS: DerivedCache[list[JsonObject]] = DerivedCache(max_entries=8, per_root=1)
 
 
+def _with_graph_node(rows: list[JsonObject]) -> list[JsonObject]:
+    """Add each asset's starting point in the investigation graph."""
+    from security_lakehouse.investigation_graph import asset_node_id
+
+    return [{**row, "graph_node_id": asset_node_id(row)} for row in rows]
+
+
 def _violations_with_framework(lake: Path) -> list[JsonObject]:
     """Open violations joined to their framework, shared read-only per input version."""
     return _VIOLATION_ROWS.get(
@@ -308,7 +315,7 @@ COLLECTION_LOADERS: dict[str, tuple[str, Callable[[Path], list[JsonObject]]]] = 
     ),
     "/api/v1/assets": (
         "assets",
-        lambda lake: read_jsonl(lake / "gold" / "asset_risk.jsonl", missing_ok=True, base_dir=lake),
+        lambda lake: _with_graph_node(read_jsonl(lake / "gold" / "asset_risk.jsonl", missing_ok=True, base_dir=lake)),
     ),
     "/api/v1/violations": ("violations", _violations_with_framework),
     "/api/v1/snapshots": ("snapshots", list_snapshots),
@@ -1539,6 +1546,8 @@ def _streamed_row_decorator(lake: Path, path: str) -> Callable[[list[JsonObject]
     if path == "/api/v1/control-tests":
         results = load_requirement_results(lake)
         return lambda rows: with_ccf_results(rows, results)
+    if path == "/api/v1/assets":
+        return _with_graph_node
     return lambda rows: rows
 
 

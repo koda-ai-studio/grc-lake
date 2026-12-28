@@ -5,6 +5,7 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Add an **Inventory** page listing every observed asset with its owner, account, environment, reporting sources, last-seen time and open findings, with links to its safeguard results, evidence and investigation graph. Asset rows now record `sources`, and `GET /api/v1/assets` returns `graph_node_id`.
 - Relabel the four proposed `SG-MFASIGNIN-001` mappings (SOC 2 CC6.1, ISO 27001 A.8.5, NIST 800-53 IA-2(1) and IA-2(2)) as `supporting`, so observed MFA sign-ins never count toward a requirement. A safeguard may omit a primary mapping only when none of its mappings claims a requirement.
 - Read Iceberg tables whose event time column has no time zone, treating it as UTC, instead of failing the sync.
 - Accept console sign-ins shaped like OCSF's published CloudTrail mapping in the `ocsf/authentication` preset: read the account from the signed-in user when `cloud.account.uid` is absent, and use `status` when `status_id` is absent.

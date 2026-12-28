@@ -2,6 +2,7 @@ import {
   AlertOctagon,
   BadgeCheck,
   Bot,
+  Boxes,
   BrainCircuit,
   ChartLine,
   ClipboardCheck,
@@ -79,6 +80,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/evidence",
     label: ROUTE_LABELS["/evidence"],
     Icon: FileSearch,
+    group: "Collect",
+  },
+  {
+    href: "/inventory",
+    label: ROUTE_LABELS["/inventory"],
+    Icon: Boxes,
     group: "Collect",
   },
   {
