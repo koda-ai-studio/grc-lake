@@ -104,7 +104,7 @@ def test_every_listed_mapping_is_reviewed_and_bound_to_its_inspected_fingerprint
     expected = {(x["safeguard_id"], x["control_id"]): x["inspected_basis_sha256"] for x in presented}
     assert {key: inspected[key] for key in expected} == expected
     # Demoted historical mappings add candidates; they were not in this decision.
-    assert len(inspected.keys() - expected.keys()) == 33
+    assert len(inspected.keys() - expected.keys()) == 31
 
 
 def test_pending_queues_preserve_excluded_items_and_include_demoted_mappings(tmp_path):
@@ -117,7 +117,7 @@ def test_pending_queues_preserve_excluded_items_and_include_demoted_mappings(tmp
     assert {k: soc2_queue[k] for k in open_recommendations} == {
         k: v for k, v in excluded.items() if k in open_recommendations
     }
-    assert len(soc2_queue) == 19
+    assert len(soc2_queue) == 18
     iso = _queue(payload, "iso-27001-2022", tmp_path)
     expected = {
         key: value for key, value in excluded.items() if key[1] not in reviewed_ids and key not in open_recommendations

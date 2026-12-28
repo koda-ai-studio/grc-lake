@@ -359,7 +359,9 @@ Crosswalk review is only one input to that assessment work.
 | `satisfies[].mapping_source` | Per-mapping provenance; overrides safeguard-level provenance in review output                           |
 
 Exactly one member carries `role: primary` — the requirement whose wording the
-safeguard is drafted against. Every `control_id` must exist in the catalog; the
+safeguard is drafted against. The exception is a safeguard whose members are all
+`supporting` or `inherited`: it claims no requirement, so it names no primary.
+Every `control_id` must exist in the catalog; the
 validator rejects claimed coverage that does not resolve. When a safeguard has
 multiple source locators, provenance belongs on each mapping. The review queue
 uses that member-level source first and falls back to the safeguard-level source.

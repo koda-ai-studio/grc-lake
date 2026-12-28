@@ -11,7 +11,7 @@ from security_lakehouse.generations import active_generation
 from security_lakehouse.io import read_json, read_jsonl
 from security_lakehouse.lake_mapping import map_rows, resolve_mapping_ref, unevaluable_safeguards
 from security_lakehouse.pipeline import run_pipeline
-from security_lakehouse.safeguards import load_safeguards
+from security_lakehouse.safeguards import load_safeguards, validate_safeguards
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MFA = "SG-MFAENROLLMENT-001"
@@ -145,3 +145,29 @@ def test_typed_safeguards_never_approve_a_requirement(tmp_path):
     assert _status(assessment, SIGN_IN) == "pass"
     controls = {member["control_id"] for member in definitions[SIGN_IN]["satisfies"]}
     assert not [r for r in assessment["requirements"] if r["control_id"] in controls and r["status"] == "pass"]
+
+
+def test_observed_sign_ins_support_requirements_without_counting_toward_them(tmp_path):
+    """Recorded MFA shows neither enforcement nor account privilege, even once reviewed."""
+    payload = load_safeguards()
+    [sign_in] = [row for row in payload["safeguards"] if row["safeguard_id"] == SIGN_IN]
+    assert {member["control_id"]: member["role"] for member in sign_in["satisfies"]} == {
+        "NIST-800-53-IA-2.2": "supporting",
+        "NIST-800-53-IA-2.1": "supporting",
+        "SOC2-CC6.1": "supporting",
+        "ISO27001-A.8.5": "supporting",
+    }
+    assessment = _run_ocsf(tmp_path, "authentication", _logon_row(True))
+    [requirement] = [row for row in assessment["requirements"] if row["control_id"] == "SOC2-CC6.1"]
+    assert SIGN_IN in {row["safeguard_id"] for row in requirement["contextual_mappings"]}
+    assert SIGN_IN not in requirement["reviewed_safeguard_ids"]
+
+
+@pytest.mark.parametrize("roles,valid", [(("supporting", "inherited"), True), (("supporting", "equivalent"), False)])
+def test_only_a_safeguard_that_claims_no_requirement_may_omit_a_primary(roles, valid):
+    payload = json.loads(json.dumps(load_safeguards()))
+    [sign_in] = [row for row in payload["safeguards"] if row["safeguard_id"] == SIGN_IN]
+    sign_in["satisfies"] = [{**m, "role": role} for m, role in zip(sign_in["satisfies"], roles, strict=False)]
+    payload["safeguards"] = [sign_in]
+    problems = validate_safeguards(payload)
+    assert any("exactly one primary" in problem for problem in problems) is not valid

@@ -12,7 +12,7 @@ The three JSON companions contain exact candidate fingerprints, operating contra
 
 ## Review scope and reproduction
 
-This queue contains 97 requirements and 126 candidate relationships in 11 batches: soc2 (12 requirements), iso-27001-2022 (50 requirements), iso-42001-2023 (35 requirements). 35 requirement-specific assessment contracts replaced 41 weak proposed relationships. 15 additional contracts propose mappings for previously unmapped requirements. Reviewed requirements are excluded from this pending queue; separate alternatives do not inherit their approval.
+This queue contains 97 requirements and 124 candidate relationships in 11 batches: soc2 (12 requirements), iso-27001-2022 (50 requirements), iso-42001-2023 (35 requirements). 35 requirement-specific assessment contracts replaced 41 weak proposed relationships. 15 additional contracts propose mappings for previously unmapped requirements. Reviewed requirements are excluded from this pending queue; separate alternatives do not inherit their approval.
 
 Cisco references use explicit SOC 2 IDs and the ISO/IEC 27002:2022 column corresponding to ISO 27001:2022 Annex A. Older ISO columns and broad X markers are excluded. Processing Integrity requirements without a Cisco reference stay explicitly unsourced. Oracle articles provide AI governance examples; they do not supply the complete ISO 42001 requirement text. Proposed coverage is not reviewed coverage or operating assurance; incomplete normative source access must be resolved during review.
 
@@ -125,7 +125,7 @@ Source locators: CCF 1 (BD7), CCF 10 (BD16), CCF 80 (BD86), CCF 81 (BD87), CCF 1
 
 **SOC2-CC6.1** — Logical access controls are evaluated from identity and authorization evidence
 
-Candidates: `SG-IDENTITY-001`, `SG-MFAENROLLMENT-001`, `SG-MFASIGNIN-001`.
+Candidates: `SG-IDENTITY-001`, `SG-MFAENROLLMENT-001`.
 
 Reopened mapping review for SOC2-CC6.1: Logical access controls are evaluated from identity and authorization evidence. Check each candidate's operating contract against the requirement text, including scope and missing obligations. Historical review status is not a decision receipt; record a named human decision against the current fingerprint.
 
@@ -579,7 +579,7 @@ Source locators: CCF 69 (BI75), CCF 83 (BI89).
 
 **ISO27001-A.8.5** — Secure authentication
 
-Candidates: `SG-IDENTITY-001`, `SG-MFASIGNIN-001`.
+Candidates: `SG-IDENTITY-001`.
 
 For secure authentication, compare each candidate (Logical access and MFA) separately with the applicable requirement. Identify the missing operating steps, scoped evidence and exceptions in each contract; classify partial contributions as supporting rather than equivalent. Record the actual decision and rationale.
 

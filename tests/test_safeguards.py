@@ -32,10 +32,15 @@ def test_every_mapped_requirement_exists_in_the_catalog() -> None:
     assert unknown == []
 
 
-def test_each_safeguard_names_exactly_one_primary() -> None:
+def test_each_safeguard_that_claims_a_requirement_names_exactly_one_primary() -> None:
+    evidence_only = set()
     for entry in load_safeguards()["safeguards"]:
+        if {m["role"] for m in entry["satisfies"]} <= {"supporting", "inherited"}:
+            evidence_only.add(entry["safeguard_id"])
+            continue
         primaries = [m for m in entry["satisfies"] if m.get("role") == "primary"]
         assert len(primaries) == 1, f"{entry['safeguard_id']} has {len(primaries)} primaries"
+    assert evidence_only == {"SG-MFASIGNIN-001"}
 
 
 def test_a_requirement_needing_two_safeguards_fails_when_either_fails() -> None:

@@ -158,7 +158,7 @@ event classes in Snowflake, Databricks, and ClickHouse, with BigQuery and Iceber
 (including Amazon Security Lake) in preview. OCSF mapping is experimental: it is
 tested with synthetic events, not yet against a live OCSF lake.
 
-| OCSF event                   | Safeguard and question                                             | Maps to                                              |
+| OCSF event                   | Safeguard and question                                             | Relates to                                           |
 | ---------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------- |
 | Authentication (3002)        | `SG-MFASIGNIN-001`: did every observed sign-in use MFA?            | `SOC2-CC6.1`, `ISO27001-A.8.5`, `NIST-800-53-IA-2.1` |
 | Vulnerability Finding (2002) | `SG-VULNFINDINGS-001`: are provider-reported vulnerabilities open? | `SOC2-CC7.1`, `ISO27001-A.8.8`, `NIST-800-53-RA-5`   |
@@ -177,7 +177,9 @@ uv run grc-lake lake map --dry-run --preset ocsf/authentication \
 
 These three safeguards report operating results now. Their framework mappings are
 **proposed**, so none can pass a requirement until a person
-[reviews the mapping](docs/MAPPING_REVIEW.md).
+[reviews the mapping](docs/MAPPING_REVIEW.md). The sign-in mappings are only
+**supporting** evidence: observed MFA does not prove that MFA is enforced, so they
+never count toward a requirement.
 
 [OCSF presets, stores, and limits](docs/BRING_YOUR_OWN_LAKE.md#ocsf-events-in-the-common-control-framework) ·
 [Common control framework](docs/COMMON_CONTROL_FRAMEWORK.md) ·

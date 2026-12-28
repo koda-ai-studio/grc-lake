@@ -36,7 +36,8 @@ DEFAULT_SAFEGUARDS = ROOT / "controls" / "safeguards.json"
 
 SCHEMA = "trustops.safeguards.v1"
 IMPLEMENTATION_ROLES = frozenset({"primary", "equivalent"})
-VALID_ROLES = IMPLEMENTATION_ROLES | {"supporting", "inherited"}
+CONTEXTUAL_ROLES = frozenset({"supporting", "inherited"})
+VALID_ROLES = IMPLEMENTATION_ROLES | CONTEXTUAL_ROLES
 VALID_REVIEW_STATES = {"reviewed", "proposed"}
 
 # Effective review state of one safeguard->requirement mapping for one tenant.
@@ -294,7 +295,8 @@ def validate_safeguards(payload: JsonObject, *, catalog: dict[str, Any] | None =
             continue
 
         primaries = [m for m in satisfies if isinstance(m, dict) and m.get("role") == "primary"]
-        if len(primaries) != 1:
+        evidence_only = all(isinstance(m, dict) and m.get("role") in tuple(CONTEXTUAL_ROLES) for m in satisfies)
+        if len(primaries) != 1 and not evidence_only:
             problems.append(f"{sid}: expected exactly one primary requirement, found {len(primaries)}")
 
         seen_members = set()
