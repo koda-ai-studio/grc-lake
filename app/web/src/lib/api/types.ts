@@ -69,9 +69,24 @@ export interface AssetRisk {
   asset_owner: string;
   asset_type: string;
   environment: string;
+  /** Absent on rows written before sources were recorded. */
+  sources?: string[];
+  /** Starting point for this asset in the evidence investigation graph. */
+  graph_node_id?: string;
+  latest_event_time?: string;
+  event_count?: number;
   risk_score: number;
   critical_open: number;
   high_open: number;
+}
+
+/** One safeguard's result for one source-scoped asset. */
+export interface CcfAssetResult {
+  safeguard_id: string;
+  source_tenant_id: string;
+  asset_id: string;
+  status: string;
+  reasons: string[];
 }
 
 export interface Assessment {

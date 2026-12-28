@@ -14,6 +14,7 @@ const ROUTES = [
   "frameworks",
   "controls",
   "evidence",
+  "inventory",
   "violations",
   "remediation",
   "risks",

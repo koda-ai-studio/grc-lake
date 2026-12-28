@@ -15,7 +15,7 @@
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # Signed runtime packages --------------------------------------------
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:256c88bb066424045021090932d50be93c8e3f2ce3586707702a401b146f3e43 AS runtime-system
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc AS runtime-system
 COPY tools/runtime-packages.txt /tmp/runtime-packages.txt
 # Signature verification uses the keys and repository configuration in the
 # digest-pinned builder. No shell or package manager is installed in the root.

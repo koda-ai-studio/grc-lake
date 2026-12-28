@@ -46,6 +46,7 @@ def test_route_labels_have_one_source_used_by_rail_palette_and_headings() -> Non
         "/trust-center": "trust-center",
         "/controls": "controls",
         "/evidence": "evidence",
+        "/inventory": "inventory",
     }
     for href, folder in pages.items():
         page = _read(SRC / "app" / folder / "page.tsx")

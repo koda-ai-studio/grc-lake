@@ -100,6 +100,16 @@ export function useAssets(opts?: Opts<AssetRisk[]>) {
   });
 }
 
+/** Safeguard results recorded for one asset; idle until an asset is open. */
+export function useAssetResults(asset: AssetRisk | null) {
+  return useQuery({
+    queryKey: ["asset-results", asset?.source_account_id, asset?.asset_id],
+    queryFn: () => api.assetResults(asset!),
+    enabled: asset !== null,
+    staleTime: STALE,
+  });
+}
+
 export function useSnapshots(opts?: Opts<SnapshotSummary[]>) {
   return useQuery({
     queryKey: ["snapshots"],

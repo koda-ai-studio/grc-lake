@@ -49,6 +49,7 @@ erDiagram
     string asset_type
     string asset_owner
     string environment
+    list sources
     int risk_score
     int critical_open
     int high_open

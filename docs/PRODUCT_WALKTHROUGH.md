@@ -31,6 +31,7 @@ fails, then review and export.
 | Overview        | Insights       | Follow posture and findings trends over time.                                         |
 | Collect         | Connections    | Connect a read-only source: test, enable, sync.                                       |
 | Collect         | Evidence       | Inspect normalized evidence rows and verify each row's hash.                          |
+| Collect         | Inventory      | Browse observed assets by owner, account, and source, then open one to investigate.   |
 | Governance      | Access reviews | Run access certification campaigns.                                                   |
 | Governance      | Vendor risk    | Record vendor questionnaires and assessments.                                         |
 | Evaluate        | Controls       | See each control's result and the evidence behind it.                                 |

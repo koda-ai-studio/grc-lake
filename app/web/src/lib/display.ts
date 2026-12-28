@@ -11,6 +11,7 @@ const OVERRIDES: Record<string, string> = {
   sla: "SLA",
   api: "API",
   ai: "AI",
+  iam: "IAM",
   mfa: "MFA",
   ok: "OK",
   na: "N/A",
