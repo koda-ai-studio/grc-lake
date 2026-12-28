@@ -5,6 +5,7 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Relabel the four proposed `SG-MFASIGNIN-001` mappings (SOC 2 CC6.1, ISO 27001 A.8.5, NIST 800-53 IA-2(1) and IA-2(2)) as `supporting`, so observed MFA sign-ins never count toward a requirement. A safeguard may omit a primary mapping only when none of its mappings claims a requirement.
 - Read Iceberg tables whose event time column has no time zone, treating it as UTC, instead of failing the sync.
 - Accept console sign-ins shaped like OCSF's published CloudTrail mapping in the `ocsf/authentication` preset: read the account from the signed-in user when `cloud.account.uid` is absent, and use `status` when `status_id` is absent.
 - Report safeguard bindings the CCF evaluator cannot judge in `lake map --dry-run` as `unevaluable_safeguards`, and document that the OCSF presets' four broad safeguards have no evidence contract and therefore stay `not_evaluated`.

@@ -24,7 +24,7 @@
       "batches": [
         {
           "batch_id": "soc2-review-001",
-          "basis_sha256": "566a69adc8a1f34ca74803b60088f1ddfcb4027f66270e9b9956be4c93e3a594",
+          "basis_sha256": "9c154670a128d8978e3f65e97ed2d6ecc394b97155a8587ead808366f19e6bc1",
           "requirements": [
             {
               "control_id": "SOC2-A1.2",
@@ -593,25 +593,6 @@
                     "evaluation_rule": "fail_when_open_violation_or_stale_evidence",
                     "asset_types": ["identity_account"],
                     "required_evidence_types": ["identity.mfa_enrollment"],
-                    "frequency": "continuous",
-                    "owner": "security-platform"
-                  },
-                  "mapping_source": null,
-                  "decision": null,
-                  "reviewer": null,
-                  "rationale": null
-                },
-                {
-                  "safeguard_id": "SG-MFASIGNIN-001",
-                  "role": "equivalent",
-                  "review_state": "proposed",
-                  "review_basis_sha256": "87dc4fe5ed17cc4866bc4727dbeafd652784b6d94242cca5e8e8bc862dc96370",
-                  "operating_contract": {
-                    "objective": "Assess whether each observed successful sign-in recorded MFA. One successful sign-in without MFA fails the user; a user with no evaluated sign-in is not assessed.",
-                    "evidence_requirement": "OCSF Authentication successful logon events with an explicit MFA indicator. Recorded sign-ins do not establish enforcement on unrecorded paths or for users who did not sign in.",
-                    "evaluation_rule": "fail_when_open_violation_or_stale_evidence",
-                    "asset_types": ["identity_user"],
-                    "required_evidence_types": ["ocsf.authentication"],
                     "frequency": "continuous",
                     "owner": "security-platform"
                   },
@@ -1379,5 +1360,5 @@
       ]
     }
   ],
-  "sha256": "acf2a97c47c5cb232ca11f859669cd96c2f2c4dbf5324a3db29e8329d8034503"
+  "sha256": "44068e30a0cec010394432e648009cdfe59cc17c8e57f9f78e85171e72a9feab"
 }

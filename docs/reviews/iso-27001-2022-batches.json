@@ -2836,7 +2836,7 @@
         },
         {
           "batch_id": "iso-27001-2022-review-005",
-          "basis_sha256": "2e16612b7f8c548129654cfa20cd5e75eeee77d2de3ac59cda654af6a1e78b47",
+          "basis_sha256": "1abd081c8410136d2243033619dcc5361e08f7df5cb7e00d470dbf39600f6611",
           "requirements": [
             {
               "control_id": "ISO27001-A.8.20",
@@ -3544,25 +3544,6 @@
                   "decision": null,
                   "reviewer": null,
                   "rationale": null
-                },
-                {
-                  "safeguard_id": "SG-MFASIGNIN-001",
-                  "role": "equivalent",
-                  "review_state": "proposed",
-                  "review_basis_sha256": "d3a462c14b973d04389e8b435e4e1bbc02bc65d0525cac2c022be410a7311d0c",
-                  "operating_contract": {
-                    "objective": "Assess whether each observed successful sign-in recorded MFA. One successful sign-in without MFA fails the user; a user with no evaluated sign-in is not assessed.",
-                    "evidence_requirement": "OCSF Authentication successful logon events with an explicit MFA indicator. Recorded sign-ins do not establish enforcement on unrecorded paths or for users who did not sign in.",
-                    "evaluation_rule": "fail_when_open_violation_or_stale_evidence",
-                    "asset_types": ["identity_user"],
-                    "required_evidence_types": ["ocsf.authentication"],
-                    "frequency": "continuous",
-                    "owner": "security-platform"
-                  },
-                  "mapping_source": null,
-                  "decision": null,
-                  "reviewer": null,
-                  "rationale": null
                 }
               ]
             },
@@ -3833,5 +3814,5 @@
       ]
     }
   ],
-  "sha256": "0389bedf37e45c38bbc2ddab36193a55704a46550b3b2ed87b602acc7a167d2c"
+  "sha256": "ce75759f90473dbac10236702815ab0e4299a392ecbee96dd22bb0527a616d60"
 }

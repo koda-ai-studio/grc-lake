@@ -54221,7 +54221,7 @@
         {
           "control_id": "NIST-800-53-IA-2.2",
           "framework_id": "nist-800-53-rev5",
-          "role": "primary",
+          "role": "supporting",
           "review_status": "proposed",
           "control_version": "1.0.0",
           "mapping_source": {
@@ -54230,12 +54230,12 @@
             "sha256": "01f37cf90ea99d92242c936cbfbdebcc338eef1f71454e2acac36cc56e9bc062",
             "locator": "control ia-2.2; statement, parameters, assessment-objective and assessment-method parts"
           },
-          "mapping_rationale": "Proposed partial operating evidence; requires human requirement-text review and additional scope and assessment evidence before equivalence can be claimed."
+          "mapping_rationale": "Supporting evidence only. Sign-in events do not show whether the account is non-privileged, or that MFA is enforced."
         },
         {
           "control_id": "NIST-800-53-IA-2.1",
           "framework_id": "nist-800-53-rev5",
-          "role": "equivalent",
+          "role": "supporting",
           "review_status": "proposed",
           "control_version": "1.0.0",
           "mapping_source": {
@@ -54244,23 +54244,23 @@
             "sha256": "01f37cf90ea99d92242c936cbfbdebcc338eef1f71454e2acac36cc56e9bc062",
             "locator": "control ia-2.1; statement, parameters, assessment-objective and assessment-method parts"
           },
-          "mapping_rationale": "Proposed partial operating evidence; requires human requirement-text review and additional scope and assessment evidence before equivalence can be claimed."
+          "mapping_rationale": "Supporting evidence only. Sign-in events do not show whether the account is privileged, or that MFA is enforced."
         },
         {
           "control_id": "SOC2-CC6.1",
           "framework_id": "soc2",
-          "role": "equivalent",
+          "role": "supporting",
           "review_status": "proposed",
           "control_version": "1.0.0",
-          "mapping_rationale": "Proposed partial operating evidence; requires human requirement-text review and additional scope and assessment evidence before equivalence can be claimed."
+          "mapping_rationale": "Supporting evidence only. The criterion covers logical access beyond MFA, and recorded sign-ins do not show that MFA is enforced."
         },
         {
           "control_id": "ISO27001-A.8.5",
           "framework_id": "iso-27001-2022",
-          "role": "equivalent",
+          "role": "supporting",
           "review_status": "proposed",
           "control_version": "1.0.0",
-          "mapping_rationale": "Proposed partial operating evidence; requires human requirement-text review and additional scope and assessment evidence before equivalence can be claimed."
+          "mapping_rationale": "Supporting evidence only. The control covers secure authentication beyond MFA, and recorded sign-ins do not show that MFA is enforced."
         }
       ]
     },

@@ -19,7 +19,7 @@ from security_lakehouse.pipeline import run_pipeline
 
 EXPECTED_SHA256 = {
     "gold/asset_risk.jsonl": "9d7d659ed494ddebecd60609261d98d9bc28fad477e09bedd0d6ca80d5df03c9",
-    "gold/ccf_assessment.json": "108efbc1b828d7d66e916f00b22c35eacc863dcc62f77c536486eb9b4f9405ff",
+    "gold/ccf_assessment.json": "9f27820b039d7bb9471ce9de991e11ea2f89384ffbd473ee44523f5e91f23633",
     "gold/control_posture.jsonl": "8745dc874c270497f95271ca2f45e7b9326d551539480b56c83c67f07c47dd72",
     "gold/metrics.json": "11582aceb81b7737b0108c4864e61b1ee5177663bab7db6fc9ce5cb0946c1a96",
     "silver/normalized_events.jsonl": "b11ed7005eb4ad6baf2e6f331499ab50cfd119429d6dc8d6d2549d0d4cdea95a",
