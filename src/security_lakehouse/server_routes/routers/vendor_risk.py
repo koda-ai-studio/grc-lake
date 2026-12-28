@@ -30,12 +30,33 @@ _require_control_manage = require_scope("control_manage")
 _require_read = require_scope("read")
 
 
-async def _cancel_on_disconnect(request: Request, token: BuildToken) -> None:
+async def _disconnected(request: Request) -> None:
     # A GET has no body left to read, so the next receive blocks until the
     # client disconnects (or the response completes and this task is cancelled).
     while (await request.receive())["type"] != "http.disconnect":
         pass
-    token.cancel()
+
+
+async def _admit(slots: GraphBuildSlots, tenant_id: str, wait: float, gone: asyncio.Task[None]) -> str | None:
+    """Wait for a slot until the client leaves; returns a rejection code or None."""
+    turn = asyncio.create_task(slots.acquire(tenant_id, wait))
+    try:
+        await asyncio.wait({turn, gone}, return_when=asyncio.FIRST_COMPLETED)
+    except asyncio.CancelledError:
+        # The slot may arrive in this same instant; nobody else would return it.
+        turn.add_done_callback(
+            lambda done: slots.release(tenant_id) if not done.cancelled() and done.result() is None else None
+        )
+        turn.cancel()
+        raise
+    if not turn.done():
+        turn.cancel()
+    try:
+        return await turn
+    except asyncio.CancelledError:
+        if gone.done():
+            return "graph_build_cancelled"
+        raise
 
 
 def _unavailable(code: str, detail: str, *, retry_after: int) -> JSONResponse:
@@ -51,6 +72,7 @@ def build_vendor_risk_router(
     lake_for: Callable[[Identity], Path],
     graph_slots: GraphBuildSlots,
     graph_timeout: float | None,
+    graph_queue: float,
 ) -> APIRouter:
     """Build the authenticated workflow routes."""
     router = APIRouter()
@@ -78,10 +100,21 @@ def build_vendor_risk_router(
             graph.validate_bounds(**bounds)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        gone = asyncio.create_task(_disconnected(request))
         rejection = graph_slots.try_acquire(identity.tenant_id)
         if rejection is not None:
+            # Sign-in left a database connection open; a waiting reader must not hold it.
+            try:
+                await run_in_threadpool(session.close)
+                rejection = await _admit(graph_slots, identity.tenant_id, graph_queue, gone)
+            except BaseException:
+                gone.cancel()
+                raise
+        if rejection is not None:
+            gone.cancel()
             return _unavailable(rejection, "graph read concurrency limit reached; retry shortly", retry_after=1)
         token = BuildToken(graph_timeout)
+        gone.add_done_callback(lambda _task: token.cancel())
 
         def build() -> dict[str, Any]:
             vendors = vendor_risk_services.list_assessments(session, identity.tenant_id)
@@ -94,7 +127,6 @@ def build_vendor_risk_router(
             )
             return api_v1.envelope("graph.investigation", _redact_payload(data, identity))
 
-        watcher = asyncio.create_task(_cancel_on_disconnect(request, token))
         try:
             # The default worker-thread call defers cancellation until the build
             # returns, so the slot is released only once the thread has stopped.
@@ -108,7 +140,7 @@ def build_vendor_risk_router(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         finally:
-            watcher.cancel()
+            gone.cancel()
             graph_slots.release(identity.tenant_id)
         return JSONResponse(payload)
 

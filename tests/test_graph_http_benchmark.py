@@ -194,13 +194,14 @@ def test_admission_rejections_are_retained_per_tenant_not_failures(tmp_path, mon
 
     monkeypatch.setattr(graph, "investigation_graph", slow_build)
     report = run_http_workload(
-        tmp_path, rows=12, tenants=2, concurrency=4, repeats=1, seed=5, graph_build_concurrency=capacity
+        tmp_path, rows=12, tenants=2, concurrency=4, repeats=1, seed=5, graph_build_concurrency=capacity, graph_queue=0
     )
     assert report["correctness_ok"]
     assert report["admission"] == {
         "graph_build_concurrency": capacity,
         "graph_tenant_concurrency": max(1, capacity // 2),
         "graph_build_timeout_seconds": 60.0,
+        "graph_queue_seconds": 0.0,
     }
     assert report["checks"]["admission_slots_released"]
     rejected = [r for r in report["reads"] if r["http_status"] == 503]

@@ -5,6 +5,7 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Several people can open the investigation graph at once. A read beyond the concurrency limit now waits in a bounded line for up to `GRC_LAKE_GRAPH_QUEUE_SECONDS` (default 10) instead of failing at once with `503`. The number of graphs in memory is still capped by the same limits.
 - Workflows can now act on each finding. An action can repeat for every item an earlier step lists, with new steps to list new findings, open a fix task, and retest open fix tasks. The **Findings to fix tasks** template proposes tasks for approval each time evidence changes. No step closes a task; an independent person still verifies the fix.
 - Fix an approval gate that was skipped letting the steps behind it run without approval.
 - Fix evidence text containing a `{{secret.NAME}}` token being resolved when a workflow message quoted it, the person who started a workflow being able to approve its later gates, refused approvals failing silently in the console, and the auto-assign template never matching a real finding.
