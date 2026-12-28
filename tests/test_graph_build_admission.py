@@ -178,7 +178,9 @@ def _blocking_builder(monkeypatch: pytest.MonkeyPatch, started: threading.Event,
 
 
 def test_saturation_returns_503_with_retry_after_then_recovers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    app, client, token = _env(tmp_path, monkeypatch, GRC_LAKE_GRAPH_BUILD_CONCURRENCY="1")
+    app, client, token = _env(
+        tmp_path, monkeypatch, GRC_LAKE_GRAPH_BUILD_CONCURRENCY="1", GRC_LAKE_GRAPH_QUEUE_SECONDS="0"
+    )
     started, release = threading.Event(), threading.Event()
     _blocking_builder(monkeypatch, started, release)
     first: dict[str, Any] = {}
@@ -338,7 +340,7 @@ def test_concurrent_tenants_keep_isolated_results(tmp_path: Path, monkeypatch: p
 def test_tenant_flood_cannot_take_all_slots_or_bypass_with_second_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    app, client, other_token = _env(tmp_path, monkeypatch)
+    app, client, other_token = _env(tmp_path, monkeypatch, GRC_LAKE_GRAPH_QUEUE_SECONDS="0")
     with session_scope(app.state.sessionmaker) as session:
         tenant = create_tenant(session, slug="flood", name="Flood")
         user = create_user(session, tenant_id=tenant.id, email="flood@example.test", role="read_only")

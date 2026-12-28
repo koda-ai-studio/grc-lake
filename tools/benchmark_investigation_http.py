@@ -25,7 +25,7 @@ from tools.benchmark_investigation import (
 )
 
 from security_lakehouse.generations import publish_generation
-from security_lakehouse.graph_admission import graph_build_settings
+from security_lakehouse.graph_admission import graph_build_settings, graph_queue_seconds
 from security_lakehouse.investigation_graph import _id
 from security_lakehouse.io import canonical_sha256, file_sha256
 
@@ -142,6 +142,7 @@ def run_http_workload(
     progress_path=None,
     seed=None,
     graph_build_concurrency=None,
+    graph_queue=None,
     client_timeout=75,
     lifecycle_probes=False,
     frozen_catalogs=False,
@@ -151,6 +152,8 @@ def run_http_workload(
     with local_configuration():
         if graph_build_concurrency is not None:
             os.environ["GRC_LAKE_GRAPH_BUILD_CONCURRENCY"] = str(graph_build_concurrency)
+        if graph_queue is not None:
+            os.environ["GRC_LAKE_GRAPH_QUEUE_SECONDS"] = str(graph_queue)
         return _run_http_workload(
             root,
             rows=rows,
@@ -427,6 +430,7 @@ def _run_http_workload(
             "graph_build_concurrency": app.state.graph_build_slots.capacity,
             "graph_tenant_concurrency": app.state.graph_build_slots.tenant_capacity,
             "graph_build_timeout_seconds": graph_timeout,
+            "graph_queue_seconds": graph_queue_seconds(os.environ),
         },
         "transport": "http",
         "seed": seed,
