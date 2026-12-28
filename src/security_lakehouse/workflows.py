@@ -122,6 +122,10 @@ def _cron(_lake: Path, params: dict[str, Any], *, dry_run: bool = False) -> dict
     return {"trigger_kind": "cron", "schedule": params.get("schedule") or "@hourly"}
 
 
+def _check_open_findings(lake: Path, params: dict[str, Any], *, dry_run: bool = False) -> dict[str, Any]:
+    return open_findings(lake, params, awaiting=_violations_awaiting_approval(lake))
+
+
 def _gate_approval(_lake: Path, params: dict[str, Any], *, dry_run: bool = False) -> dict[str, Any]:
     title = str(params.get("title") or "Approval required")
     assignee = str(params.get("assignee") or "")
@@ -832,7 +836,7 @@ ACTION_LIBRARY: dict[str, dict[str, Any]] = {
             "triaged_count": "number",
             "passed": "boolean",
         },
-        "handler": open_findings,
+        "handler": _check_open_findings,
     },
     "check.task_retests": {
         "kind": "check",
@@ -1620,10 +1624,19 @@ def run_workflow(
     return run
 
 
-def pending_approval_runs(lake_dir: str | Path) -> list[dict[str, Any]]:
-    history = _read_log(_gold(lake_dir) / RUNS_FILE)
-    latest = {str(row["run_id"]): row for row in history}
-    return [row for row in latest.values() if row.get("result") == "awaiting_approval"]
+def _violations_awaiting_approval(lake: Path) -> set[str]:
+    """Findings in a paused run that a reviewer can still approve."""
+    current = {row["workflow_id"]: row["version"] for row in list_workflows(lake)}
+    latest = {str(row["run_id"]): row for row in _read_log(_gold(lake) / RUNS_FILE)}
+    return {
+        violation_id
+        for run in latest.values()
+        if run.get("result") == "awaiting_approval" and current.get(run["workflow_id"]) == run.get("workflow_version")
+        for entry in run.get("node_results") or []
+        if entry.get("node_type") == "check.open_findings"
+        for item in (entry.get("output") or {}).get("items") or []
+        for violation_id in item["violation_ids"]
+    }
 
 
 def list_runs(lake_dir: str | Path, workflow_id: str | None = None, *, limit: int = 50) -> list[dict[str, Any]]:

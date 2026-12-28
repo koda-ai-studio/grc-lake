@@ -21,6 +21,7 @@ from security_lakehouse.ledger import chain_lock
 from security_lakehouse.models import SEVERITY_SCORE
 from security_lakehouse.timeutil import utc_now
 from security_lakehouse.tracking import list_events
+from security_lakehouse.violation_rows import violations_with_framework
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -50,14 +51,11 @@ def _application_session(lake: Path) -> Iterator[tuple[Session, str]]:
 
 def _failing_records(lake: Path) -> list[dict[str, Any]]:
     """Open violations grouped by failing evidence record, most severe first."""
-    from security_lakehouse.api_v1 import COLLECTION_LOADERS
-
     if not (lake / "silver/normalized_events.jsonl").is_file():
         raise WorkflowStepError("no evaluated evidence; sync a source and run an evaluation first")
-    _resource, load_violations = COLLECTION_LOADERS["/api/v1/violations"]
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     accounts: dict[str, set[str]] = {}
-    for row in load_violations(lake):
+    for row in violations_with_framework(lake):
         account, event_id = str(row["source_account_id"]), str(row["event_id"])
         accounts.setdefault(event_id, set()).add(account)
         group = groups.setdefault(
@@ -110,27 +108,12 @@ def _tasked_violations(lake: Path) -> set[str]:
         }
 
 
-def _violations_awaiting_approval(lake: Path) -> set[str]:
-    """Findings in a run that a reviewer can still approve."""
-    from security_lakehouse import workflows
-
-    current = {row["workflow_id"]: row["version"] for row in workflows.list_workflows(lake)}
-    return {
-        violation_id
-        for run in workflows.pending_approval_runs(lake)
-        if current.get(run["workflow_id"]) == run.get("workflow_version")
-        for entry in run.get("node_results") or []
-        if entry.get("node_type") == "check.open_findings"
-        for item in (entry.get("output") or {}).get("items") or []
-        for violation_id in item["violation_ids"]
-    }
-
-
 def _triage_states(lake: Path) -> dict[str, str]:
     return {event["violation_id"]: event["state"] for event in list_events(lake)}
 
 
-def open_findings(lake: Path, params: dict[str, Any], *, dry_run: bool = False) -> dict[str, Any]:
+def open_findings(lake: Path, params: dict[str, Any], *, awaiting: set[str]) -> dict[str, Any]:
+    """List failing records nobody has acted on; ``awaiting`` holds IDs pending approval."""
     minimum = str(params.get("minimum_severity") or "high").lower()
     if minimum not in SEVERITY_SCORE:
         raise WorkflowStepError(f"minimum_severity must be one of {', '.join(SEVERITY_SCORE)}")
@@ -142,7 +125,7 @@ def open_findings(lake: Path, params: dict[str, Any], *, dry_run: bool = False) 
         if int(record["severity_score"]) >= SEVERITY_SCORE[minimum]
         and (not control_id or control_id in record["control_ids"])
     ]
-    tasked, awaiting = _tasked_violations(lake), _violations_awaiting_approval(lake)
+    tasked = _tasked_violations(lake)
     states = _triage_states(lake)
     dismissed = {violation_id for violation_id, state in states.items() if state == "dismissed"}
     picked_up = {violation_id for violation_id, state in states.items() if state in {"triaged", "in_progress"}}

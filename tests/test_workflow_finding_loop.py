@@ -407,3 +407,26 @@ def test_a_retest_that_cannot_run_says_why(env):
     retest = _result(_run(env.lake), "retest")
     assert retest["result"] == "error"
     assert "owned by this tenant" in retest["error"]
+
+
+def test_the_task_steps_do_not_import_their_callers():
+    """Counts imports inside functions too: a hidden cycle is still a cycle."""
+    import ast
+
+    package = Path(workflows.__file__).parent
+    seen: dict[str, str] = {}
+    pending = [("workflow_remediation", "")]
+    while pending:
+        module, importer = pending.pop()
+        path = package.joinpath(*module.split(".")).with_suffix(".py")
+        if module in seen or not path.is_file():
+            continue
+        seen[module] = importer
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.ImportFrom) or not (node.module or "").startswith("security_lakehouse"):
+                continue
+            base = (node.module or "").removeprefix("security_lakehouse").lstrip(".")
+            names = [base] if base else []
+            names += [f"{base}.{alias.name}".lstrip(".") for alias in node.names]
+            pending.extend((name, module) for name in names)
+    assert not {"workflows", "api_v1"} & set(seen), {m: seen[m] for m in ("workflows", "api_v1") if m in seen}
