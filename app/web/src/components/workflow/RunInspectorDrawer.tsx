@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/card";
 import type { WorkflowRun } from "@/lib/api/types";
 import { displayLabel } from "@/lib/display";
+import { RunNodeOutput } from "./RunNodeOutput";
 
 function runTone(run: WorkflowRun) {
   if (run.result === "ok") return "ready" as const;
@@ -143,11 +144,7 @@ export function RunInspectorDrawer({
                   {node.error}
                 </pre>
               ) : null}
-              {node.output ? (
-                <pre className="overflow-x-auto rounded bg-surfaceMuted p-2 text-[11px] text-ink">
-                  {JSON.stringify(node.output, null, 2)}
-                </pre>
-              ) : null}
+              {node.output ? <RunNodeOutput output={node.output} /> : null}
             </div>
           ))}
         </div>

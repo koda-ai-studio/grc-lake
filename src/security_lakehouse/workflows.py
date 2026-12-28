@@ -20,12 +20,23 @@ Action library (the registry is the extension point):
   trigger.cron                 fires on a cron schedule via scheduler tick
   check.evidence_exists        passes when N silver events match a filter
   check.control_pass           passes when a control_id's latest test is "pass"
+  check.open_findings          lists failing evidence records with no fix task yet
+  check.task_retests           retests open fix tasks against the latest evidence
+  action.create_task           opens a fix task for one finding
   action.snapshot              freezes a point-in-time assessment snapshot
   action.assign_owner          appends a triage event with assignee + state
   action.connector_sync        runs a configured connector sync into the raw lake
   action.webhook               POSTs to an allowlisted, SSRF-guarded URL
   action.slack                 posts a Slack incoming-webhook message
   action.jira                  creates a Jira issue (POST /rest/api/3/issue)
+
+Loops
+-----
+An action node with ``for_each: "<node id>"`` runs once per entry in that upstream
+node's ``items`` output, reading fields as ``{{item.<field>}}``. One failing entry
+marks the node failed but does not stop the others. Runs stay acyclic and bounded:
+only a step that declares a ``list`` output can be looped over, and those steps cap
+how many items they return.
 
 Egress safety
 -------------
@@ -78,6 +89,7 @@ from security_lakehouse.runtime_environment import runtime_env
 from security_lakehouse.secret_refs import tenant_secret_prefix
 from security_lakehouse.timeutil import utc_now_iso_z
 from security_lakehouse.tracking import append_event as append_triage_event
+from security_lakehouse.workflow_remediation import WorkflowStepError, create_task, open_findings, task_retests
 
 WORKFLOWS_FILE = "workflows.jsonl"
 RUNS_FILE = "workflow_runs.jsonl"
@@ -108,6 +120,10 @@ def _evidence_changed(_lake: Path, params: dict[str, Any], *, dry_run: bool = Fa
 
 def _cron(_lake: Path, params: dict[str, Any], *, dry_run: bool = False) -> dict[str, Any]:
     return {"trigger_kind": "cron", "schedule": params.get("schedule") or "@hourly"}
+
+
+def _check_open_findings(lake: Path, params: dict[str, Any], *, dry_run: bool = False) -> dict[str, Any]:
+    return open_findings(lake, params, awaiting=_violations_awaiting_approval(lake))
 
 
 def _gate_approval(_lake: Path, params: dict[str, Any], *, dry_run: bool = False) -> dict[str, Any]:
@@ -794,6 +810,77 @@ ACTION_LIBRARY: dict[str, dict[str, Any]] = {
         },
         "handler": _action_jira,
     },
+    "check.open_findings": {
+        "kind": "check",
+        "label": "New findings",
+        "description": (
+            "Lists failing evidence records that have no open fix task and are not "
+            "already awaiting approval. Passes when there are none; use the failed "
+            "branch to act on them."
+        ),
+        "input_schema": {
+            "minimum_severity": {"type": "string", "label": "Minimum severity", "default": "high"},
+            "control_id": {"type": "string", "label": "Control id (optional)", "optional": True},
+            "untriaged_only": {"type": "boolean", "label": "Skip findings already triaged", "default": False},
+            "limit": {"type": "number", "label": "Most findings per run (up to 100)", "default": 25},
+        },
+        "output_schema": {
+            "items": "list",
+            "count": "number",
+            "new_count": "number",
+            "truncated": "boolean",
+            "open_count": "number",
+            "already_handled_count": "number",
+            "awaiting_approval_count": "number",
+            "dismissed_count": "number",
+            "triaged_count": "number",
+            "passed": "boolean",
+        },
+        "handler": _check_open_findings,
+    },
+    "check.task_retests": {
+        "kind": "check",
+        "label": "Retest fix tasks",
+        "description": (
+            "Checks open fix tasks against the latest evidence. Passes when at least "
+            "one task is ready to verify. It never closes a task; an independent "
+            "person does that."
+        ),
+        "input_schema": {
+            "limit": {"type": "number", "label": "Most tasks per run (up to 100)", "default": 25},
+        },
+        "output_schema": {
+            "items": "list",
+            "not_ready": "list of tasks and reasons",
+            "open_task_count": "number",
+            "ready_count": "number",
+            "not_ready_count": "number",
+            "truncated": "boolean",
+            "passed": "boolean",
+        },
+        "handler": task_retests,
+    },
+    "action.create_task": {
+        "kind": "action",
+        "label": "Open fix task",
+        "description": "Opens a remediation task for one finding. Skips findings that are fixed or already have a task.",
+        "input_schema": {
+            "violation_id": {"type": "string", "label": "Violation id", "required": True},
+            "title": {"type": "string", "label": "Title (optional)", "optional": True},
+            "owner": {"type": "string", "label": "Owner (defaults to the asset owner)", "optional": True},
+            "due_in_days": {"type": "number", "label": "Due in days", "optional": True},
+        },
+        "output_schema": {
+            "created": "boolean",
+            "task_id": "string",
+            "violation_id": "string",
+            "control_id": "string",
+            "owner": "string",
+            "title": "string",
+            "reason": "string",
+        },
+        "handler": create_task,
+    },
     "action.connector_sync": {
         "kind": "action",
         "label": "Sync connector",
@@ -839,6 +926,7 @@ def run_action(
     params: dict[str, Any] | None = None,
     dry_run: bool = False,
     on_snapshot_written: SnapshotWrittenHook | None = None,
+    actor: str = "console",
 ) -> dict[str, Any]:
     """Execute a single action node against the lake and return its output.
 
@@ -851,7 +939,8 @@ def run_action(
     ``on_snapshot_written`` is forwarded only to ``action.snapshot`` (every
     other handler has a uniform, fixed signature and does not accept it) so a
     workflow-triggered snapshot dispatches webhook events the same way an
-    API-triggered one does.
+    API-triggered one does. ``actor`` is likewise forwarded only to
+    ``action.create_task``, which records it as the task's creator.
     """
     spec = ACTION_LIBRARY.get(node_type)
     if spec is None:
@@ -859,6 +948,8 @@ def run_action(
     handler = spec["handler"]
     if node_type == "action.snapshot":
         return handler(Path(lake_dir), params or {}, dry_run=dry_run, on_snapshot_written=on_snapshot_written)
+    if node_type == "action.create_task":
+        return handler(Path(lake_dir), params or {}, dry_run=dry_run, actor=actor)
     return handler(Path(lake_dir), params or {}, dry_run=dry_run)
 
 
@@ -930,6 +1021,10 @@ def _validate_workflow_graph(nodes: list[dict[str, Any]], edges: list[dict[str, 
         incoming[target].append(source)
         outgoing[source].append(target)
 
+    nodes_by_id = {str(node["id"]).strip(): node for node in nodes}
+    for node_id, node in nodes_by_id.items():
+        _validate_loop(node_id, node, nodes_by_id, incoming)
+
     # Kahn's algorithm: if any node never reaches in-degree 0, a cycle exists.
     indegree = {nid: len(parents) for nid, parents in incoming.items()}
     ready = [nid for nid, degree in indegree.items() if degree == 0]
@@ -943,6 +1038,31 @@ def _validate_workflow_graph(nodes: list[dict[str, Any]], edges: list[dict[str, 
                 ready.append(child)
     if visited != len(id_set):
         raise ValueError("workflow graph must be acyclic (a cycle was detected)")
+
+
+def _validate_loop(
+    node_id: str, node: dict[str, Any], nodes_by_id: dict[str, dict[str, Any]], incoming: dict[str, list[str]]
+) -> None:
+    source = node.get("for_each")
+    if not source:
+        if _ITEM_RE.search(json.dumps(node.get("params") or {})):
+            raise ValueError(f"node {node_id!r} reads an item but has no for_each")
+        return
+    if ACTION_LIBRARY[str(node["node_type"])]["kind"] != "action":
+        raise ValueError(f"for_each on {node_id!r}: only action nodes can repeat")
+    if source not in nodes_by_id:
+        raise ValueError(f"for_each source {source!r} is not a node id")
+    upstream: set[str] = set()
+    pending = list(incoming[node_id])
+    while pending:
+        parent = pending.pop()
+        if parent not in upstream:
+            upstream.add(parent)
+            pending.extend(incoming[parent])
+    if source not in upstream:
+        raise ValueError(f"for_each source {source!r} must be upstream of {node_id!r}")
+    if ACTION_LIBRARY[str(nodes_by_id[source]["node_type"])]["output_schema"].get("items") != "list":
+        raise ValueError(f"for_each source {source!r} does not output a list of items")
 
 
 def save_workflow(
@@ -1040,14 +1160,20 @@ def get_workflow(lake_dir: str | Path, workflow_id: str) -> dict[str, Any] | Non
     return None
 
 
-_VAR_RE = re.compile(r"\{\{\s*([A-Za-z0-9_]+)\.output\.([A-Za-z0-9_]+)\s*\}\}")
+_VAR_RE = re.compile(r"\{\{\s*(?:([A-Za-z0-9_]+)\.output|item)\.([A-Za-z0-9_]+)\s*\}\}")
+_ITEM_RE = re.compile(r"\{\{\s*item\.[A-Za-z0-9_]+\s*\}\}")
 
 
 def _substitute_variables(
     params: dict[str, Any],
     outputs_by_node: dict[str, dict[str, Any]],
+    item: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Replace ``{{nodeId.output.field}}`` references in string params."""
+    """Replace ``{{nodeId.output.field}}`` and ``{{item.field}}`` in string params.
+
+    Substituted values can hold vendor text, so any ``{{`` in them is broken up:
+    evidence must never introduce a ``{{secret.NAME}}`` token that resolves later.
+    """
 
     def resolve(value: Any) -> Any:
         if isinstance(value, str):
@@ -1055,17 +1181,17 @@ def _substitute_variables(
             def repl(match: re.Match[str]) -> str:
                 node_id = match.group(1)
                 field = match.group(2)
-                source = outputs_by_node.get(node_id)
+                source = outputs_by_node.get(node_id) if node_id else item
                 if not source:
                     return match.group(0)
                 replacement = source.get(field)
                 if replacement is None:
                     return ""
-                return str(replacement)
+                return str(replacement).replace("{{", "{ {")
 
             return _VAR_RE.sub(repl, value)
         if isinstance(value, list):
-            return [resolve(item) for item in value]
+            return [resolve(entry) for entry in value]
         if isinstance(value, dict):
             return {k: resolve(v) for k, v in value.items()}
         return value
@@ -1242,8 +1368,11 @@ def _node_failure_reason(exc: Exception) -> str:
     exception string can carry internal filesystem paths, lake contents, or
     secret material. Only the exception class name — a code identifier, not
     runtime data — is surfaced, so an operator still sees the failure category
-    without the engine leaking internals.
+    without the engine leaking internals. ``WorkflowStepError`` messages are
+    written for the operator and pass through.
     """
+    if isinstance(exc, WorkflowStepError):
+        return str(exc)
     return f"node execution failed ({type(exc).__name__})"
 
 
@@ -1270,6 +1399,37 @@ def _workflow_execution_state(
     return nodes_by_id, parents, incoming, order
 
 
+def _run_for_each(
+    lake_dir: str | Path,
+    *,
+    node_type: str,
+    raw_params: dict[str, Any],
+    items: list[dict[str, Any]],
+    outputs_by_node: dict[str, dict[str, Any]],
+    **action_options: Any,
+) -> dict[str, Any]:
+    """Run one action per item; a failing item is recorded and the rest continue."""
+    results: list[dict[str, Any]] = []
+    for item in items:
+        entry: dict[str, Any] = {"item": item.get("violation_id") or item.get("task_id")}
+        try:
+            params = _substitute_variables(raw_params, outputs_by_node, item)
+            entry["output"] = run_action(lake_dir, node_type=node_type, params=params, **action_options)
+            entry["result"] = "ok"
+        except Exception as exc:  # noqa: BLE001
+            entry["result"] = "error"
+            entry["error"] = _node_failure_reason(exc)
+        results.append(entry)
+    errors = sum(entry["result"] == "error" for entry in results)
+    return {
+        "count": len(results),
+        "ok_count": len(results) - errors,
+        "error_count": errors,
+        "passed": errors == 0,
+        "results": results,
+    }
+
+
 def _execute_workflow_nodes(
     lake_dir: str | Path,
     workflow: dict[str, Any],
@@ -1280,6 +1440,7 @@ def _execute_workflow_nodes(
     initial_results: dict[str, dict[str, Any]] | None = None,
     initial_node_results: list[dict[str, Any]] | None = None,
     on_snapshot_written: SnapshotWrittenHook | None = None,
+    initiated_by: str = "console",
 ) -> dict[str, Any]:
     nodes_by_id, parents, _incoming, order = _workflow_execution_state(workflow)
     node_results: list[dict[str, Any]] = list(initial_node_results or [])
@@ -1314,7 +1475,13 @@ def _execute_workflow_nodes(
                 if not _edge_allows(edge, parent_result):
                     condition = str(edge.get("condition") or "always")
                     skip_reason = f"edge from {parent_id} declined (condition={condition})"
+                    # An approval nobody gave must not let the steps behind it run.
+                    if node_type == "gate.approval":
+                        blocked.add(node_id)
                     break
+        loop_source = str(node.get("for_each") or "")
+        if skip_reason is None and loop_source and loop_source not in outputs_by_node:
+            skip_reason = f"loop source {loop_source} did not run"
         if skip_reason:
             entry = {
                 "node_id": node_id,
@@ -1326,17 +1493,35 @@ def _execute_workflow_nodes(
             node_results.append(entry)
             results_by_node[node_id] = entry
             continue
-        params = _substitute_variables(raw_params, outputs_by_node)
+        params = raw_params if loop_source else _substitute_variables(raw_params, outputs_by_node)
         result_entry: dict[str, Any] = {
             "node_id": node_id,
             "node_type": node_type,
             "params": params,
         }
         try:
-            output = run_action(
-                lake_dir, node_type=node_type, params=params, dry_run=dry_run, on_snapshot_written=on_snapshot_written
-            )
+            options: dict[str, Any] = {
+                "dry_run": dry_run,
+                "on_snapshot_written": on_snapshot_written,
+                "actor": initiated_by,
+            }
+            if loop_source:
+                output = _run_for_each(
+                    lake_dir,
+                    node_type=node_type,
+                    raw_params=raw_params,
+                    items=outputs_by_node[loop_source]["items"],
+                    outputs_by_node=outputs_by_node,
+                    **options,
+                )
+            else:
+                output = run_action(lake_dir, node_type=node_type, params=params, **options)
             result_entry["result"] = "ok"
+            if loop_source and output["error_count"]:
+                any_failed = True
+                failed_nodes.add(node_id)
+                result_entry["result"] = "error"
+                result_entry["error"] = f"{output['error_count']} of {output['count']} items failed"
             result_entry["output"] = output
             outputs_by_node[node_id] = output
             if node_type == "gate.approval" and not dry_run and bool(output.get("awaiting_approval")):
@@ -1409,7 +1594,9 @@ def run_workflow(
     if workflow is None:
         raise ValueError(f"unknown workflow_id {workflow_id!r}")
     started_at = utc_now_iso_z()
-    execution = _execute_workflow_nodes(lake_dir, workflow, dry_run=dry_run, on_snapshot_written=on_snapshot_written)
+    execution = _execute_workflow_nodes(
+        lake_dir, workflow, dry_run=dry_run, on_snapshot_written=on_snapshot_written, initiated_by=actor
+    )
     node_results = execution["node_results"]
     if execution["awaiting_approval"]:
         result = "awaiting_approval"
@@ -1423,6 +1610,7 @@ def run_workflow(
         "workflow_version": workflow["version"],
         "workflow_hash": canonical_sha256({"nodes": workflow["nodes"], "edges": workflow["edges"]}),
         "actor": actor,
+        "initiated_by": actor,
         "dry_run": dry_run,
         "status": result,
         "result": result,
@@ -1434,6 +1622,21 @@ def run_workflow(
         run["pending_node_id"] = execution["pending_node_id"]
     _append_run_record(lake_dir, run)
     return run
+
+
+def _violations_awaiting_approval(lake: Path) -> set[str]:
+    """Findings in a paused run that a reviewer can still approve."""
+    current = {row["workflow_id"]: row["version"] for row in list_workflows(lake)}
+    latest = {str(row["run_id"]): row for row in _read_log(_gold(lake) / RUNS_FILE)}
+    return {
+        violation_id
+        for run in latest.values()
+        if run.get("result") == "awaiting_approval" and current.get(run["workflow_id"]) == run.get("workflow_version")
+        for entry in run.get("node_results") or []
+        if entry.get("node_type") == "check.open_findings"
+        for item in (entry.get("output") or {}).get("items") or []
+        for violation_id in item["violation_ids"]
+    }
 
 
 def list_runs(lake_dir: str | Path, workflow_id: str | None = None, *, limit: int = 50) -> list[dict[str, Any]]:
@@ -1539,7 +1742,9 @@ def _claim_workflow_decision(lake_dir: str | Path, run_id: str, actor: str, deci
             initiator = str(prior.get("actor") or "").casefold()
             if initiator in {"", "console", "api"}:
                 raise ApprovalConflict("workflow initiator is unknown; start a new run for independent review")
-            if initiator == actor.casefold():
+            # A resumed run is recorded under its approver; whoever started the
+            # original run must not approve a later gate either.
+            if actor.casefold() in {initiator, str(prior.get("initiated_by") or "").casefold()}:
                 raise ApprovalConflict("workflow approval requires an independent reviewer")
         if (prior.get("status") or prior.get("result")) != "awaiting_approval":
             raise ApprovalConflict("run is not awaiting approval; reconcile an interrupted claim before retrying")
@@ -1599,9 +1804,11 @@ def _approve_workflow_run(
         else:
             prior_results.append(entry)
     started_at = utc_now_iso_z()
+    initiated_by = str(prior.get("initiated_by") or prior.get("actor") or "")
     execution = _execute_workflow_nodes(
         lake_dir,
         workflow,
+        initiated_by=initiated_by,
         dry_run=False,
         start_after_node_id=pending_node_id,
         initial_outputs=outputs_by_node,
@@ -1621,6 +1828,7 @@ def _approve_workflow_run(
         "workflow_version": workflow["version"],
         "workflow_hash": canonical_sha256({"nodes": workflow["nodes"], "edges": workflow["edges"]}),
         "actor": actor,
+        "initiated_by": initiated_by,
         "dry_run": False,
         "status": result,
         "result": result,
