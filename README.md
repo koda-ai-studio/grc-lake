@@ -156,7 +156,8 @@ OCSF tables with read-only queries and evaluates each event once against an open
 common control framework, instead of once per framework. Presets cover 12 OCSF
 event classes in Snowflake, Databricks, and ClickHouse, with BigQuery and Iceberg
 (including Amazon Security Lake) in preview. OCSF mapping is experimental: it is
-tested with synthetic events, not yet against a live OCSF lake.
+tested with synthetic events and [one real AWS sign-in](docs/qualification/live/2026-12-28-iceberg-glue-ocsf.md)
+read from a live Iceberg table, not yet against a live OCSF lake.
 
 | OCSF event                   | Safeguard and question                                             | Relates to                                           |
 | ---------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------- |

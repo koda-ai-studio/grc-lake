@@ -9,9 +9,11 @@ parameterized, read-only query and feed the rows into the normal pipeline
 > **Status.** The mapping spec is **experimental (v1)**: its shape may change
 > before it is declared stable. The `iceberg-parquet-lake` and
 > `bigquery-evidence-lake` readers are **preview**: they are tested against local
-> Iceberg tables, local Parquet datasets, and recorded query shapes, but have not
-> been verified against a live AWS Glue catalog, Amazon Security Lake account,
-> Iceberg REST catalog, S3 bucket, or BigQuery project. Mapping mode on the
+> Iceberg tables, local Parquet datasets, and recorded query shapes. The Glue
+> reader also has [one bounded live read](qualification/live/2026-12-28-iceberg-glue-ocsf.md)
+> of a single-row table. Nothing here has been verified against a live Amazon
+> Security Lake account, Iceberg REST catalog, S3 Parquet dataset, or BigQuery
+> project. Mapping mode on the
 > Snowflake, Databricks, and ClickHouse readers is tested with fixtures and fake
 > drivers only.
 
@@ -609,6 +611,13 @@ pyiceberg reads Iceberg metadata and data files straight from S3; it does not
 use Lake Formation credential vending. This has not been verified against a
 Lake Formation-governed Security Lake account.
 
+Security Lake collects CloudTrail management events, which include sign-ins, only
+in an AWS Organization, with an organization trail and a delegated administrator
+other than the management account
+([AWS: multiple accounts](https://docs.aws.amazon.com/security-lake/latest/userguide/multi-account-management.html)).
+On 2026-12-28 AWS refused that source for a standalone account and for a
+one-account organization.
+
 Without a mapping, a Glue catalog defaults to the Security Lake source version 2
 tables for the region, `amazon_security_lake_glue_db_<region>.amazon_security_lake_table_<region>_<source>_2_0`:
 
@@ -684,7 +693,8 @@ query sets `maximum_bytes_billed` (`options.maximum_bytes_billed`, default
 
 - Mapping mode is not yet verified against live Snowflake, Databricks, or
   ClickHouse accounts, and the two new readers are preview until they are
-  verified against live Glue/Security Lake, REST, S3, and BigQuery sources.
+  verified against live Security Lake, REST, S3 Parquet, and BigQuery sources, and
+  against more than one bounded Glue read.
 - One watermark per connector (see [Incremental reads](#incremental-reads-and-write-mode)).
 - The Iceberg, Parquet, and BigQuery probes validate configuration only. The
   Snowflake and ClickHouse probes read one row per mapped table.

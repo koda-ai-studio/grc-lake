@@ -120,6 +120,7 @@ class IcebergCatalogReader(_WindowMixin):
             NotNull,
             Reference,
         )
+        from pyiceberg.types import TimestampNanoType, TimestampType
 
         table = self.catalog.load_table(_table_identifier(spec.source_table))
         names = {field.name.lower(): field.name for field in table.schema().fields}
@@ -145,7 +146,10 @@ class IcebergCatalogReader(_WindowMixin):
             expression = And(expression, clause)
         bound = lower_bound(spec, self._effective_since(spec, since))
         if bound is not None:
-            expression = And(expression, GreaterThanOrEqual(term=Reference(observed), value=_typed_bound(spec, bound)))
+            value = _typed_bound(spec, bound)
+            if isinstance(table.schema().find_type(observed), TimestampType | TimestampNanoType):
+                value = bound.astimezone(UTC).replace(tzinfo=None).isoformat()
+            expression = And(expression, GreaterThanOrEqual(term=Reference(observed), value=value))
         arrow = table.scan(row_filter=expression, selected_fields=selected).to_arrow()
         return _ordered_rows(arrow, observed, limit)
 
