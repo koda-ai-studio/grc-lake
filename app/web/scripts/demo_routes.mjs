@@ -9,6 +9,7 @@ export const DEMO_ROUTES = [
   { route: "/connectors/" },
   { route: "/evidence/" },
   { route: "/evidence/?id={evidence}", interact: "dialog-tabs" },
+  { route: "/inventory/", interact: "asset-drawer" },
   { route: "/frameworks/", interact: "tabs" },
   { route: "/frameworks/?framework={framework}", interact: "tabs" },
   { route: "/controls/" },

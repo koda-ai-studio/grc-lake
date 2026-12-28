@@ -19,6 +19,7 @@ import type {
   AgentRun,
   Assessment,
   AssetRisk,
+  CcfAssetResult,
   AuthMethods,
   AuthApiKey,
   AuthUser,
@@ -561,6 +562,16 @@ export const api = {
     getAllV1<EvidenceFreshness>(`/v1/evidence/freshness${query}`).then(
       (r) => r.items,
     ),
+  assetResults: (asset: { asset_id: string; source_account_id?: string }) => {
+    const query = new URLSearchParams({
+      asset_id: asset.asset_id,
+      source_tenant_id: asset.source_account_id ?? "",
+      include_evidence: "false",
+    });
+    return getAllV1<CcfAssetResult>(`/v1/ccf/asset-results?${query}`).then(
+      (r) => r.items,
+    );
+  },
   assets: () =>
     getAllV1<AssetRisk>("/v1/assets").then((r) => ({ assets: r.items })),
   createSnapshot: (reason: string) =>

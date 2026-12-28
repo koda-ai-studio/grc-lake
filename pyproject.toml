@@ -84,12 +84,12 @@ dev = [
 ]
 # Portable evidence files; optional so local JSONL mode stays dependency-free.
 parquet = [
-    "pyarrow>=23.0.1,<27",
+    "pyarrow>=23.0.1,<28",
 ]
 # Optional Iceberg REST publication; basic local mode remains dependency-free.
 iceberg = [
     "pyiceberg[pyarrow]>=0.12.0,<0.13",
-    "pyarrow>=23.0.1,<27",
+    "pyarrow>=23.0.1,<28",
 ]
 analytics = [
     "duckdb>=1.0",

@@ -111,6 +111,11 @@ def _id(kind: str, *parts: str) -> str:
     return kind + ":" + canonical_sha256(parts)
 
 
+def asset_node_id(row: dict[str, Any]) -> str:
+    """Investigation node of one gold asset row."""
+    return _id("asset", *source_asset_key(row))
+
+
 def _graph_version(nodes: Iterable[dict[str, Any]], edges: Iterable[dict[str, Any]], check: Callable[[], None]) -> str:
     """Hash the existing canonical [nodes, edges] encoding in bounded row batches."""
     digest = hashlib.sha256(b"[")
@@ -294,7 +299,7 @@ def _build_model(
             environment=event.get("environment"),
             observed_at=event.get("event_time"),
         )
-        aid = _id("asset", account, asset)
+        aid = asset_node_id({"source_account_id": account, "asset_id": asset})
         eid = "evidence:" + event_hash
         if storage is None:
             evidence_by_event[(account, event.get("event_id"), asset)].append(eid)

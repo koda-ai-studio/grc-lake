@@ -21,6 +21,7 @@ export const ROUTE_LABELS = {
   "/insights": "Insights",
   "/connectors": "Connections",
   "/evidence": "Evidence",
+  "/inventory": "Inventory",
   "/access-reviews": "Access reviews",
   "/vendor-risk": "Vendor risk",
   "/controls": "Controls",

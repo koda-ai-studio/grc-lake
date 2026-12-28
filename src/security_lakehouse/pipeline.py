@@ -722,6 +722,7 @@ def _build_asset_rows(
             "asset_type": asset_type,
             "asset_owner": rows[0]["asset_owner"],
             "environment": rows[0]["environment"],
+            "sources": sorted({row["source"] for row in rows}),
             "risk_score": min(100, risk_score),
             "critical_open": sev["critical"],
             "high_open": sev["high"],
