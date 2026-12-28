@@ -5,6 +5,7 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Read Iceberg tables whose event time column has no time zone, treating it as UTC, instead of failing the sync.
 - Accept console sign-ins shaped like OCSF's published CloudTrail mapping in the `ocsf/authentication` preset: read the account from the signed-in user when `cloud.account.uid` is absent, and use `status` when `status_id` is absent.
 - Report safeguard bindings the CCF evaluator cannot judge in `lake map --dry-run` as `unevaluable_safeguards`, and document that the OCSF presets' four broad safeguards have no evidence contract and therefore stay `not_evaluated`.
 - Add five narrow safeguards with a declared evidence type for MFA enrollment, MFA sign-ins, vulnerability findings, branch approval and configuration checks, so existing connector and OCSF evidence reaches a pass or fail. Their framework mappings are proposed and cannot pass a requirement without human review.
