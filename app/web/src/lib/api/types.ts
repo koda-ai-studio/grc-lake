@@ -1264,6 +1264,8 @@ export interface WorkflowNode {
   id: string;
   node_type: string;
   params: Record<string, unknown>;
+  /** Upstream node whose `items` this action repeats over. */
+  for_each?: string;
   position?: { x: number; y: number };
 }
 

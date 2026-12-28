@@ -5,6 +5,9 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Workflows can now act on each finding. An action can repeat for every item an earlier step lists, with new steps to list new findings, open a fix task, and retest open fix tasks. The **Findings to fix tasks** template proposes tasks for approval each time evidence changes. No step closes a task; an independent person still verifies the fix.
+- Fix an approval gate that was skipped letting the steps behind it run without approval.
+- Fix evidence text containing a `{{secret.NAME}}` token being resolved when a workflow message quoted it, the person who started a workflow being able to approve its later gates, refused approvals failing silently in the console, and the auto-assign template never matching a real finding.
 - Relabel the four proposed `SG-MFASIGNIN-001` mappings (SOC 2 CC6.1, ISO 27001 A.8.5, NIST 800-53 IA-2(1) and IA-2(2)) as `supporting`, so observed MFA sign-ins never count toward a requirement. A safeguard may omit a primary mapping only when none of its mappings claims a requirement.
 - Read Iceberg tables whose event time column has no time zone, treating it as UTC, instead of failing the sync.
 - Accept console sign-ins shaped like OCSF's published CloudTrail mapping in the `ocsf/authentication` preset: read the account from the signed-in user when `cloud.account.uid` is absent, and use `status` when `status_id` is absent.

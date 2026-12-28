@@ -2246,6 +2246,7 @@ def handle_post(
                 node_type=str(payload.get("node_type") or ""),
                 params=payload.get("params") or {},
                 on_snapshot_written=on_snapshot_written,
+                actor=str(payload.get("actor") or "console"),
             )
         except (ValueError, TypeError):
             return HTTPStatus.BAD_REQUEST, error_envelope(

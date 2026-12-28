@@ -31,6 +31,43 @@ no special surfaces.
 | **Agent harness**                                                                       | MCP tools with approval gates                                              |
 | **Executive PDF**                                                                       | Snapshot export                                                            |
 
+## From finding to verified fix
+
+The **Findings to fix tasks** workflow template runs each time a sync brings in new
+evidence and controls are re-evaluated:
+
+1. **Retest.** `check.task_retests` checks open fix tasks against the latest evidence and
+   lists the ones ready to verify, with a reason for each one that is not.
+2. **Find.** `check.open_findings` lists failing evidence records that have no open task and
+   are not already awaiting approval. One record can fail several controls; it stays one item.
+3. **Approve.** `gate.approval` pauses the run. In server mode, whoever started the run
+   cannot approve it.
+4. **Fix.** `action.create_task` opens one task per finding. A finding fixed in the meantime
+   gets no task, and running it again does not create duplicates.
+
+No step closes a task. A task closes only when an independent person verifies it against
+evidence collected after the task was created.
+
+Any action can repeat this way. Set `for_each` to the id of an upstream step that outputs a
+list, and read fields as `{{item.asset_owner}}`:
+
+```json
+{
+  "id": "task",
+  "node_type": "action.create_task",
+  "for_each": "find",
+  "params": {
+    "violation_id": "{{item.violation_id}}",
+    "owner": "{{item.asset_owner}}",
+    "due_in_days": 14
+  }
+}
+```
+
+A run handles up to 25 items by default and 100 at most, and says when more are waiting. If
+one item fails, the others still run and the step is marked failed. Rejected findings are
+proposed again on the next run; dismiss a finding to stop that. Fix tasks need server mode.
+
 ## Headless agent verbs
 
 Agents with `GRC_LAKE_API_URL` + `GRC_LAKE_API_KEY` can:

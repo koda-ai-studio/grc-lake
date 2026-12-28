@@ -8,8 +8,10 @@ never consulted when deciding whether a control passes.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import update
 from sqlalchemy.orm import Session
@@ -22,6 +24,102 @@ from security_lakehouse.execution_mode import application_database_configured
 from security_lakehouse.generations import generation_identity, generation_reader
 from security_lakehouse.io import read_json, read_jsonl
 from security_lakehouse.verification import verify_lake_integrity
+
+
+class RetestUnavailable(ValueError):
+    """The current generation cannot be used to retest any task."""
+
+
+@dataclass(frozen=True)
+class _Retest:
+    """One sealed generation, read once and checked against any number of tasks."""
+
+    identity: dict[str, Any]
+    moment: datetime
+    tests: list[dict[str, Any]]
+    posture: dict[str, Any]
+    evidence: list[dict[str, Any]]
+    raw: list[dict[str, Any]]
+    lake: Path
+
+
+def _load_retest(lake: Path, *, tenant_id: str, moment: datetime) -> _Retest:
+    identity = generation_identity(lake)
+    if not identity:
+        raise RetestUnavailable("verification requires a sealed evidence generation")
+    manifest = read_json(lake / "manifest.json")
+    if manifest.get("tenant_id") != tenant_id or not verify_lake_integrity(lake)["ok"]:
+        raise RetestUnavailable("verification requires an intact generation owned by this tenant")
+    return _Retest(
+        identity=identity,
+        moment=moment,
+        tests=read_jsonl(lake / "gold/control_tests.jsonl"),
+        posture=build_current_posture(lake, now=moment),
+        evidence=read_jsonl(lake / "silver/normalized_events.jsonl"),
+        raw=[row["raw"] for row in read_jsonl(lake / "bronze/raw_events.jsonl") if row.get("raw")],
+        lake=lake,
+    )
+
+
+def _passing_evidence(retest: _Retest, task: RemediationTask) -> list[dict[str, Any]]:
+    """Fresh evidence that passes the task's control, or ``ValueError`` saying why not."""
+    history = json.loads(task.verification_history or "[]")
+    if history and any(receipt.get("generation") == retest.identity for receipt in history):
+        raise ValueError("retest requires a new evidence generation after the previous verification")
+    threshold = max(_as_aware(task.created_at), _as_aware(task.updated_at)) if history else _as_aware(task.created_at)
+    tests = [row for row in retest.tests if row["control_id"] == task.control_id]
+    if (
+        not tests
+        or any(row.get("result") != "pass" for row in tests)
+        or task.control_id in retest.posture["stale_controls"]
+    ):
+        raise ValueError("control must pass all tests with fresh, complete required evidence")
+    evidence = [row for row in retest.evidence if task.control_id in row.get("control_ids", [])]
+    if not evidence:
+        raise ValueError("control has no evidence to verify")
+    sources = {row.get("source") for row in evidence}
+    from security_lakehouse.connector_errors import collection_gaps
+
+    if collection_gaps([row for row in retest.raw if row.get("source") in sources]):
+        raise ValueError("partial collection cannot verify a remediation retest")
+    from security_lakehouse.connector_state import latest_run
+
+    for connector in {row.get("connector_id") for row in evidence} - {None, ""}:
+        run = latest_run(retest.lake, str(connector), kind="sync")
+        if not run or run.get("result") != "ok" or (run.get("metadata") or {}).get("partial"):
+            raise ValueError("partial or unsuccessful collection cannot verify a remediation retest")
+    for row in evidence:
+        observed = datetime.fromisoformat(row["event_time"].replace("Z", "+00:00"))
+        collected = datetime.fromisoformat(row["evidence_collected_at"].replace("Z", "+00:00"))
+        if (
+            observed.tzinfo is None
+            or collected.tzinfo is None
+            or not (threshold < observed <= collected <= retest.moment)
+        ):
+            raise ValueError(
+                "retest evidence must be observed and collected after the task was created, and not in the future"
+            )
+    return evidence
+
+
+@generation_reader
+def retest_tasks(
+    lake: Path, tasks: list[RemediationTask], *, tenant_id: str, now: datetime | None = None
+) -> list[tuple[RemediationTask, str | None]]:
+    """Pair each task with ``None`` when fresh evidence passes, or why it does not.
+
+    Read-only: closing a task stays with :func:`verify_task` and its reviewer.
+    """
+    retest = _load_retest(lake, tenant_id=tenant_id, moment=now or datetime.now(UTC))
+    results: list[tuple[RemediationTask, str | None]] = []
+    for task in tasks:
+        try:
+            _passing_evidence(retest, task)
+        except ValueError as exc:
+            results.append((task, str(exc)))
+        else:
+            results.append((task, None))
+    return results
 
 
 @generation_reader
@@ -49,59 +147,17 @@ def verify_task(
     if (actors - {""}) & implementers:
         raise ValueError("verification requires an independent reviewer, not the creator or owner")
     moment = now or datetime.now(UTC)
-    identity = generation_identity(lake)
-    if not identity:
-        raise ValueError("verification requires a sealed evidence generation")
-    manifest = read_json(lake / "manifest.json")
-    if not identity or manifest.get("tenant_id") != tenant_id or not verify_lake_integrity(lake)["ok"]:
-        raise ValueError("verification requires an intact generation owned by this tenant")
-    history = json.loads(task.verification_history or "[]")
-    if history and any(receipt.get("generation") == identity for receipt in history):
-        raise ValueError("retest requires a new evidence generation after the previous verification")
-    threshold = max(_as_aware(task.created_at), _as_aware(task.updated_at)) if history else _as_aware(task.created_at)
-    tests = [row for row in read_jsonl(lake / "gold/control_tests.jsonl") if row["control_id"] == task.control_id]
-    posture = build_current_posture(lake, now=moment)
-    if not tests or any(row.get("result") != "pass" for row in tests) or task.control_id in posture["stale_controls"]:
-        raise ValueError("control must pass all tests with fresh, complete required evidence")
-    evidence = [
-        row
-        for row in read_jsonl(lake / "silver/normalized_events.jsonl")
-        if task.control_id in row.get("control_ids", [])
-    ]
-    if not evidence:
-        raise ValueError("control has no evidence to verify")
-    sources = {row.get("source") for row in evidence}
-    from security_lakehouse.connector_errors import collection_gaps
-
-    raw_rows = [
-        row["raw"]
-        for row in read_jsonl(lake / "bronze/raw_events.jsonl")
-        if row.get("raw", {}).get("source") in sources
-    ]
-    if collection_gaps(raw_rows):
-        raise ValueError("partial collection cannot verify a remediation retest")
-    from security_lakehouse.connector_state import latest_run
-
-    for connector in {row.get("connector_id") for row in evidence} - {None, ""}:
-        run = latest_run(lake, str(connector), kind="sync")
-        if not run or run.get("result") != "ok" or (run.get("metadata") or {}).get("partial"):
-            raise ValueError("partial or unsuccessful collection cannot verify a remediation retest")
-    for row in evidence:
-        observed = datetime.fromisoformat(row["event_time"].replace("Z", "+00:00"))
-        collected = datetime.fromisoformat(row["evidence_collected_at"].replace("Z", "+00:00"))
-        if observed.tzinfo is None or collected.tzinfo is None or not (threshold < observed <= collected <= moment):
-            raise ValueError(
-                "retest evidence must be observed and collected after the task was created, and not in the future"
-            )
+    retest = _load_retest(lake, tenant_id=tenant_id, moment=moment)
+    evidence = _passing_evidence(retest, task)
     receipt = {
         "verified_at": moment.isoformat(),
         "verified_by": reviewer,
         "reviewer_id": reviewer_id,
         "tenant_id": tenant_id,
         "control_id": task.control_id,
-        "generation": identity,
+        "generation": retest.identity,
         "scope": "observed_assets",
-        "assessment_hash": posture["assessment_hash"],
+        "assessment_hash": retest.posture["assessment_hash"],
         "evidence": [{"event_id": row["event_id"], "raw_sha256": row["raw_sha256"]} for row in evidence],
     }
     previous_history = task.verification_history
