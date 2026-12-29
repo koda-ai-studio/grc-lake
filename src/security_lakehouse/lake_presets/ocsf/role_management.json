@@ -1,0 +1,195 @@
+{
+  "spec_version": 1,
+  "name": "ocsf_role_management",
+  "description": "OCSF Role Management (class_uid 3008), OCSF 1.9.0 to 1.10.0. A successful grant of a policy, privilege or resource to a role is pending review: it blocks a pass on SG-IDENTITY-002 without asserting a failure.",
+  "source": {
+    "table": "ocsf_table",
+    "incremental": true,
+    "lookback_minutes": 60
+  },
+  "filters": [
+    {
+      "column": "class_uid",
+      "op": "eq",
+      "value": 3008
+    }
+  ],
+  "fields": {
+    "id": {
+      "columns": [
+        "metadata.uid",
+        "time",
+        "iam_role.uid",
+        "iam_role.name",
+        "activity_id"
+      ]
+    },
+    "observed_at": {
+      "column": "time_dt",
+      "format": "timestamp"
+    },
+    "source": {
+      "coalesce": [
+        {
+          "column": "metadata.product.name"
+        },
+        {
+          "const": "ocsf"
+        }
+      ]
+    },
+    "severity": {
+      "column": "severity_id",
+      "map": {
+        "0": "info",
+        "1": "info",
+        "2": "low",
+        "3": "medium",
+        "4": "high",
+        "5": "critical",
+        "6": "critical",
+        "99": "info"
+      },
+      "default": "info"
+    },
+    "event_type": {
+      "const": "ocsf.role_management"
+    },
+    "asset_id": {
+      "coalesce": [
+        {
+          "column": "iam_role.uid"
+        },
+        {
+          "column": "iam_role.name"
+        }
+      ]
+    },
+    "asset_type": {
+      "const": "iam_role"
+    },
+    "controls": {
+      "const": [
+        "SOC2-CC6.2",
+        "SOC2-CC6.3",
+        "ISO27001-A.5.16",
+        "ISO27001-A.5.18",
+        "NIST-800-53-AC-2"
+      ]
+    },
+    "source_account_id": {
+      "column": "cloud.account.uid"
+    }
+  },
+  "rules": [
+    {
+      "name": "role_privilege_grant",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "in",
+          "value": [4, 6, 8]
+        },
+        {
+          "column": "status_id",
+          "op": "eq",
+          "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
+      "name": "role_update_with_privileges",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "column": "updated_role.privileges[0]",
+          "op": "is_not_null"
+        },
+        {
+          "column": "status_id",
+          "op": "eq",
+          "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
+      "name": "role_update_with_policies",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "column": "updated_role.policies[0]",
+          "op": "is_not_null"
+        },
+        {
+          "column": "status_id",
+          "op": "eq",
+          "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    }
+  ],
+  "attributes": {
+    "ocsf_class_uid": {
+      "column": "class_uid"
+    },
+    "ocsf_activity_id": {
+      "column": "activity_id"
+    },
+    "ocsf_status_id": {
+      "column": "status_id"
+    },
+    "ocsf_version": {
+      "column": "metadata.version"
+    },
+    "product": {
+      "column": "metadata.product.name"
+    },
+    "vendor": {
+      "column": "metadata.product.vendor_name"
+    },
+    "cloud_account": {
+      "column": "cloud.account.uid"
+    },
+    "cloud_region": {
+      "column": "cloud.region"
+    },
+    "outcome": {
+      "column": "status"
+    },
+    "activity": {
+      "column": "activity_name"
+    },
+    "actor": {
+      "column": "actor.user.name"
+    },
+    "src_ip": {
+      "column": "src_endpoint.ip"
+    },
+    "role": {
+      "column": "iam_role.name"
+    },
+    "privileges": {
+      "column": "privileges"
+    }
+  }
+}

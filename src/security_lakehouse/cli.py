@@ -469,6 +469,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     oscal_export.set_defaults(func=_oscal_export)
 
+    opencontrol = sub.add_parser("opencontrol", help="OpenControl export commands")
+    opencontrol_sub = opencontrol.add_subparsers(dest="opencontrol_command", required=True)
+    opencontrol_export = opencontrol_sub.add_parser(
+        "export", help="write reviewed control mappings as OpenControl YAML files"
+    )
+    opencontrol_export.add_argument("--out", required=True, help="new or empty directory for the YAML files")
+    opencontrol_export.add_argument(
+        "--lake", default=None, help="include this lake's org-reviewed mappings (and withhold org rejections)"
+    )
+    opencontrol_export.set_defaults(func=_opencontrol_export)
+
     dashboard = sub.add_parser("dashboard", help="render static dashboard HTML")
     dashboard.add_argument("--lake", required=True, help="security data lake output directory")
     dashboard.add_argument("--out", required=True, help="dashboard HTML output path")
@@ -1736,6 +1747,22 @@ def _oscal_export(args: argparse.Namespace) -> int:
         print(f"wrote OSCAL export: {args.out}")
     else:
         print(text)
+    return 0
+
+
+def _opencontrol_export(args: argparse.Namespace) -> int:
+    from security_lakehouse.opencontrol import build_opencontrol, write_opencontrol
+
+    try:
+        files = build_opencontrol(lake_dir=args.lake)
+        write_opencontrol(args.out, files)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from exc
+    index = files["opencontrol.yaml"]
+    print(
+        f"wrote OpenControl export: {args.out} ({len(index['components'])} safeguards with reviewed mappings, "
+        f"{len(index['standards'])} frameworks; safeguards with only proposed mappings are left out)"
+    )
     return 0
 
 

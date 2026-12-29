@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "name": "ocsf_group_management",
-  "description": "OCSF Group Management (class_uid 3006), OCSF 1.1.0. Group membership and privilege changes for account-management controls. Not emitted by Amazon Security Lake's native CloudTrail source; expect it from custom sources such as directory or identity-provider logs. A successful Add User or Assign Privileges is a privilege grant pending review: it blocks a pass on SG-IDENTITY-002 without asserting a failure.",
+  "description": "OCSF Group Management (class_uid 3006), OCSF 1.1.0 to 1.10.0. Group membership and privilege changes for account-management controls. Not emitted by Amazon Security Lake's native CloudTrail source; expect it from custom sources such as directory or identity-provider logs. Successfully adding a member or granting a policy, privilege or role is pending review: it blocks a pass on SG-IDENTITY-002 without asserting a failure.",
   "source": {
     "table": "ocsf_table",
     "incremental": true,
@@ -89,7 +89,30 @@
         {
           "column": "activity_id",
           "op": "in",
-          "value": [1, 3]
+          "value": [1, 3, 7, 10, 12]
+        },
+        {
+          "column": "status_id",
+          "op": "eq",
+          "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
+      "name": "group_update_with_privileges",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 9
+        },
+        {
+          "column": "privileges[0]",
+          "op": "is_not_null"
         },
         {
           "column": "status_id",

@@ -25,6 +25,8 @@ optional `resolution_note`. The task needs a control ID. Verification requires:
 
 - an intact sealed generation owned by the authenticated tenant;
 - passing control tests with fresh required evidence;
+- for a task linked to a finding, the record that failed, collected again and passing,
+  or a note saying why it is gone;
 - observations and collection times after task creation and no later than the
   verification time.
 
@@ -37,7 +39,9 @@ closure; this is not an assurance conclusion.
 
 The receipt is a point-in-time retest over observed assets. It does not establish
 complete inventory coverage, sustained operating effectiveness, or remediation of
-assets absent from the generation. A resolution note or external link is context,
+assets absent from the generation. When the
+record that failed is gone, for example because the asset was removed, the reviewer
+must say why in `resolution_note`, and the receipt records `finding_retested: false`. A resolution note or external link is context,
 not proof of a passing retest. The console displays this distinction and keeps the
 note available when verification fails.
 

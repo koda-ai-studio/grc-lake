@@ -10,13 +10,13 @@ from security_lakehouse.asset_names import load_asset_names
 from security_lakehouse.io import iter_jsonl, read_jsonl
 from security_lakehouse.read_cache import DerivedCache, input_versions
 
-_INPUTS = ("silver/normalized_events.jsonl", "gold/asset_risk.jsonl", "gold/control_posture.jsonl")
+VIOLATION_INPUTS = ("silver/normalized_events.jsonl", "gold/asset_risk.jsonl", "gold/control_posture.jsonl")
 _ROWS: DerivedCache[list[dict[str, Any]]] = DerivedCache(max_entries=8, per_root=1)
 
 
 def violations_with_framework(lake: Path) -> list[dict[str, Any]]:
     """Cached rows per input version. Callers must not modify them."""
-    return _ROWS.get(lake, "violations", input_versions(lake, _INPUTS), lambda: _build(lake))
+    return _ROWS.get(lake, "violations", input_versions(lake, VIOLATION_INPUTS), lambda: _build(lake))
 
 
 def _build(lake: Path) -> list[dict[str, Any]]:
@@ -29,4 +29,4 @@ def _build(lake: Path) -> list[dict[str, Any]]:
     return [{**row, "framework": controls.get(row["control_id"], {}).get("framework", "unknown")} for row in rows]
 
 
-__all__ = ["violations_with_framework"]
+__all__ = ["VIOLATION_INPUTS", "violations_with_framework"]

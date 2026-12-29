@@ -1,0 +1,165 @@
+{
+  "spec_version": 1,
+  "name": "ocsf_compliance_finding_1_3",
+  "description": "OCSF Compliance Finding (class_uid 2003), OCSF 1.3.0 to 1.10.0, where resources replaces resource. Each listed resource becomes its own evidence record. For 1.1.0 tables use ocsf/compliance_finding.",
+  "source": {
+    "table": "ocsf_table",
+    "incremental": true,
+    "lookback_minutes": 60,
+    "expand": "resources"
+  },
+  "filters": [
+    {
+      "column": "class_uid",
+      "op": "eq",
+      "value": 2003
+    }
+  ],
+  "fields": {
+    "id": {
+      "columns": ["finding_info.uid", "resources[0].uid"]
+    },
+    "observed_at": {
+      "column": "time_dt",
+      "format": "timestamp"
+    },
+    "source": {
+      "coalesce": [
+        {
+          "column": "metadata.product.name"
+        },
+        {
+          "const": "ocsf"
+        }
+      ]
+    },
+    "severity": {
+      "column": "severity_id",
+      "map": {
+        "0": "info",
+        "1": "info",
+        "2": "low",
+        "3": "medium",
+        "4": "high",
+        "5": "critical",
+        "6": "critical",
+        "99": "info"
+      },
+      "default": "info"
+    },
+    "event_type": {
+      "const": "ocsf.compliance_finding"
+    },
+    "asset_id": {
+      "coalesce": [
+        {
+          "column": "resources[0].uid"
+        }
+      ]
+    },
+    "asset_type": {
+      "coalesce": [
+        {
+          "column": "resources[0].type"
+        },
+        {
+          "const": "cloud_resource"
+        }
+      ],
+      "map": {
+        "AwsEc2Instance": "host",
+        "AwsEcrContainerImage": "container_image",
+        "AwsS3Bucket": "s3_bucket",
+        "AwsIamRole": "iam_role",
+        "AwsIamUser": "identity_user",
+        "AwsIamGroup": "identity_group",
+        "AWS::EC2::Instance": "host",
+        "AWS::S3::Bucket": "s3_bucket",
+        "AWS::IAM::Role": "iam_role",
+        "AWS::IAM::User": "identity_user",
+        "AWS::IAM::Group": "identity_group"
+      }
+    },
+    "status": {
+      "column": "compliance.status_id",
+      "map": {
+        "1": "pass",
+        "2": "not_evaluated",
+        "3": "open"
+      },
+      "default": "not_evaluated"
+    },
+    "evidence_ref": {
+      "column": "finding_info.src_url"
+    },
+    "controls": {
+      "const": [
+        "SOC2-CC7.1",
+        "ISO27001-A.8.9",
+        "NIST-800-53-CM-6",
+        "NIST-800-53-CA-7"
+      ]
+    },
+    "source_account_id": {
+      "column": "cloud.account.uid"
+    }
+  },
+  "rules": [
+    {
+      "name": "configuration_baseline",
+      "when": [
+        {
+          "column": "resources[0].type",
+          "op": "in",
+          "value": ["AwsEc2Instance"]
+        }
+      ],
+      "controls": ["ISO27001-A.8.9", "NIST-800-53-CM-6"],
+      "safeguard_ids": ["SG-CONFIGBASELINE-001", "SG-CONFIGCHECK-001"]
+    }
+  ],
+  "attributes": {
+    "ocsf_class_uid": {
+      "column": "class_uid"
+    },
+    "ocsf_activity_id": {
+      "column": "activity_id"
+    },
+    "ocsf_version": {
+      "column": "metadata.version"
+    },
+    "product": {
+      "column": "metadata.product.name"
+    },
+    "vendor": {
+      "column": "metadata.product.vendor_name"
+    },
+    "cloud_account": {
+      "column": "cloud.account.uid"
+    },
+    "cloud_region": {
+      "column": "cloud.region"
+    },
+    "finding_uid": {
+      "column": "finding_info.uid"
+    },
+    "finding_title": {
+      "column": "finding_info.title"
+    },
+    "finding_status": {
+      "column": "status"
+    },
+    "compliance_status": {
+      "column": "compliance.status"
+    },
+    "compliance_control": {
+      "column": "compliance.control"
+    },
+    "compliance_standards": {
+      "column": "compliance.standards"
+    },
+    "resource_type": {
+      "column": "resources[0].type"
+    }
+  }
+}

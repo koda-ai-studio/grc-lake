@@ -9,6 +9,7 @@ import pytest
 from security_lakehouse.connectors import load_connector_catalog
 from security_lakehouse.evidence_freshness import (
     build_evidence_freshness,
+    current_evidence_is_stale,
     freshness_status_interval,
     summarize_source_freshness,
 )
@@ -189,6 +190,16 @@ def test_an_annual_assessor_record_supports_its_reviewed_safeguard_for_a_year(tm
     run_pipeline(raw, tmp_path / "lake", tenant_id="audit")
     result = read_json(tmp_path / "lake/gold/ccf_assessment.json")
     assert {r["safeguard_id"]: r["status"] for r in result["safeguards"]}[sid] == expected
+
+
+@pytest.mark.parametrize("old_record_imported_later", [False, True])
+def test_importing_review_history_does_not_replace_the_current_review(old_record_imported_later):
+    current = event(performed=5 * DAY, collected=(2 if old_record_imported_later else 0) * DAY, event_id="current")
+    old = event(performed=400 * DAY, event_id="old")
+    records = build_evidence_freshness([old, current], now=NOW)
+    assert {row["event_id"]: row["status"] for row in records} == {"old": "stale", "current": "fresh"}
+    assert not current_evidence_is_stale(records, required_types=["review_soc2_cc1_1"])
+    assert current_evidence_is_stale([row for row in records if row["event_id"] == "old"])
 
 
 def test_no_connector_collects_an_assessor_record_kind():

@@ -20,6 +20,7 @@ from security_lakehouse.assessment import build_current_posture
 from security_lakehouse.db import remediation
 from security_lakehouse.db.identity_aliases import identity_aliases
 from security_lakehouse.db.models import RemediationTask, _as_aware
+from security_lakehouse.event_status import PASS_STATUSES, normalize_event_status
 from security_lakehouse.execution_mode import application_database_configured
 from security_lakehouse.generations import generation_identity, generation_reader
 from security_lakehouse.io import read_json, read_jsonl
@@ -102,6 +103,23 @@ def _passing_evidence(retest: _Retest, task: RemediationTask) -> list[dict[str, 
     return evidence
 
 
+FINDING_NOT_RETESTED = "the record that failed was not collected again"
+
+
+def _finding_retested(evidence: list[dict[str, Any]], task: RemediationTask) -> bool:
+    """Whether the record that opened the task is in ``evidence``; ``ValueError`` if it does not pass."""
+    if not task.violation_id:
+        return True
+    records = [
+        row
+        for row in evidence
+        if any(task.violation_id == f"{control_id}:{row['event_id']}" for control_id in row["control_ids"])
+    ]
+    if any(normalize_event_status(row["status"]) not in PASS_STATUSES for row in records):
+        raise ValueError("the record that failed was collected again but does not pass")
+    return bool(records)
+
+
 @generation_reader
 def retest_tasks(
     lake: Path, tasks: list[RemediationTask], *, tenant_id: str, now: datetime | None = None
@@ -114,7 +132,8 @@ def retest_tasks(
     results: list[tuple[RemediationTask, str | None]] = []
     for task in tasks:
         try:
-            _passing_evidence(retest, task)
+            if not _finding_retested(_passing_evidence(retest, task), task):
+                raise ValueError(FINDING_NOT_RETESTED)
         except ValueError as exc:
             results.append((task, str(exc)))
         else:
@@ -131,8 +150,14 @@ def verify_task(
     task_id: str,
     reviewer_id: str,
     reviewer: str,
+    note: str = "",
     now: datetime | None = None,
 ) -> RemediationTask:
+    """Close a task on fresh passing evidence.
+
+    A finding whose record is gone (a retired asset, say) needs the reviewer's
+    ``note``, and the receipt says that finding itself was not retested.
+    """
     task = remediation.get_task(session, tenant_id=tenant_id, task_id=task_id)
     if task is None or not task.control_id:
         raise ValueError("verification requires a task with a control in this tenant")
@@ -149,6 +174,9 @@ def verify_task(
     moment = now or datetime.now(UTC)
     retest = _load_retest(lake, tenant_id=tenant_id, moment=moment)
     evidence = _passing_evidence(retest, task)
+    finding_retested = _finding_retested(evidence, task)
+    if not finding_retested and not note.strip():
+        raise ValueError(f"{FINDING_NOT_RETESTED}; add a note saying why, for example that the asset was removed")
     receipt = {
         "verified_at": moment.isoformat(),
         "verified_by": reviewer,
@@ -157,6 +185,7 @@ def verify_task(
         "control_id": task.control_id,
         "generation": retest.identity,
         "scope": "observed_assets",
+        "finding_retested": finding_retested,
         "assessment_hash": retest.posture["assessment_hash"],
         "evidence": [{"event_id": row["event_id"], "raw_sha256": row["raw_sha256"]} for row in evidence],
     }
