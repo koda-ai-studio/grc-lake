@@ -51,6 +51,13 @@ or unevaluated records do not. The tests treat the existing mappings as still
 approved. Adoption would need a new independent review of each one, and the
 `adoption_limits` in the file still apply.
 
+## Pending OCSF review
+
+The [OCSF mapping review](reviews/OCSF_MAPPING_REVIEW.md) covers five pending
+mappings from OCSF finding evidence. It shows what each decision would do and
+recommends relabeling them as `supporting` instead of approving them. No decision
+is recorded.
+
 ## Pending SOC 2 and ISO review
 
 The [SOC 2 and ISO review batches](reviews/SOC2_ISO_REVIEW.md) contain the pending

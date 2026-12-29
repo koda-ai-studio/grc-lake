@@ -79,6 +79,7 @@ check retained run evidence and link bounded connector qualification.
 | [Mapping review](MAPPING_REVIEW.md)                                                        | Reviewing proposed safeguard mappings                             |
 | [SOC 2 and ISO review batches](reviews/SOC2_ISO_REVIEW.md)                                 | Source-guided proposals, operating contracts and review questions |
 | [SOC 2 second review](reviews/SOC2_SECOND_REVIEW.md)                                       | Bounded independent mapping and workpaper inspection              |
+| [OCSF mapping review](reviews/OCSF_MAPPING_REVIEW.md)                                      | Pending OCSF finding mappings and decision effects                |
 | [Recovery and confidentiality review](reviews/RECOVERY_CONFIDENTIALITY.md)                 | Focused SOC 2 candidates and required substantiation              |
 | [NIST assessment expansion](NIST53_ASSESSMENTS.md)                                         | Source-native assessment contracts and review boundaries          |
 | [Catalog versioning](CATALOG_VERSIONING.md)                                                | Catalog versions and audit pinning                                |
