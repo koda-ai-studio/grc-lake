@@ -177,10 +177,9 @@ uv run grc-lake lake map --dry-run --preset ocsf/authentication \
 - `user-carol` has no MFA value: `observed`. Missing data never becomes a pass.
 
 These three safeguards report operating results now. Their framework mappings are
-**proposed**, so none can pass a requirement until a person
-[reviews the mapping](docs/MAPPING_REVIEW.md). The sign-in mappings are only
-**supporting** evidence: observed MFA does not prove that MFA is enforced, so they
-never count toward a requirement.
+only **supporting** evidence and never count toward a requirement. Observed MFA does
+not prove that MFA is enforced, and closed findings or passing checks do not prove
+the process behind them ([why](docs/reviews/OCSF_MAPPING_REVIEW.md)).
 
 [OCSF presets, stores, and limits](docs/BRING_YOUR_OWN_LAKE.md#ocsf-events-in-the-common-control-framework) ·
 [Common control framework](docs/COMMON_CONTROL_FRAMEWORK.md) ·
