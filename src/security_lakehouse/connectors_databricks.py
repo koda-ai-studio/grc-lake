@@ -34,17 +34,27 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from security_lakehouse import netguard
-from security_lakehouse.connector_errors import CollectionGapError
+from security_lakehouse.connector_errors import CollectionGapError, ConnectorConfigError
 from security_lakehouse.connectors_snowflake import DEFAULT_VIEWS, collect_snowflake_evidence
 from security_lakehouse.http_response import read_json_response
 from security_lakehouse.ingestion import backoff
 from security_lakehouse.ingestion.paginate import IncompleteCollectionError, paginate
 from security_lakehouse.io import read_json
-from security_lakehouse.lake_mapping import MappingSpec, compile_select, read_fixture_table
+from security_lakehouse.lake_mapping import (
+    MappingSpec,
+    compile_select,
+    probe_mappings,
+    read_fixture_table,
+    resolve_mappings,
+    run_read_checks,
+)
+from security_lakehouse.runtime_environment import runtime_env
+from security_lakehouse.secret_refs import resolve_provider_default, resolve_secret_ref
 
 CONNECTOR_ID = "databricks-evidence-lake"
 SOURCE = "databricks"
@@ -55,6 +65,8 @@ DEFAULT_TIMEOUT = 60
 WAIT_TIMEOUT = "30s"
 POLL_SECONDS = 2.0
 MAX_POLLS = 150
+# A probe answers an interactive request, so it does not wait out a cold warehouse start.
+PROBE_MAX_POLLS = 30
 PENDING_STATES = {"PENDING", "RUNNING"}
 
 
@@ -89,6 +101,7 @@ class DatabricksClient:
         schema: str,
         views: dict[str, str] | None = None,
         timeout: int = DEFAULT_TIMEOUT,
+        max_polls: int = MAX_POLLS,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.host = validate_workspace_host(host)
@@ -99,6 +112,7 @@ class DatabricksClient:
         self.schema = validate_identifier(schema)
         self.views = {key: validate_identifier(name) for key, name in (views or DEFAULT_VIEWS).items()}
         self.timeout = timeout
+        self.max_polls = max_polls
         self._sleep = sleep
         self._token: str | None = None
         self._token_expires_at = 0.0
@@ -125,9 +139,19 @@ class DatabricksClient:
         )
         return self._execute(query.sql, query.databricks_parameters(), collection=spec.name)
 
-    def _select_view(self, key: str) -> list[dict[str, Any]]:
+    def _select_view(self, key: str, *, limit: int | None = None) -> list[dict[str, Any]]:
         statement = f"SELECT * FROM `{self.catalog}`.`{self.schema}`.`{self.views[key]}`"  # noqa: S608
+        if limit is not None:
+            statement += f" LIMIT {int(limit)}"
         return self._execute(statement, [], collection=key)
+
+    def probe_views(self) -> dict[str, Any]:
+        """Read at most one row from each evidence view."""
+
+        def read(key: str) -> dict[str, Any]:
+            return {"sample_rows": len(self._select_view(key, limit=1))}
+
+        return run_read_checks((key, name, partial(read, key)) for key, name in self.views.items())
 
     def _execute(self, statement: str, parameters: list[dict[str, str]], *, collection: str) -> list[dict[str, Any]]:
         body: dict[str, Any] = {
@@ -232,7 +256,7 @@ class DatabricksClient:
 
     def _await(self, response: dict[str, Any]) -> dict[str, Any]:
         statement_id = urllib.parse.quote(str(response.get("statement_id") or ""), safe="")
-        for _ in range(MAX_POLLS):
+        for _ in range(self.max_polls):
             status = response.get("status") or {}
             state = str(status.get("state") or "")
             if state == "SUCCEEDED":
@@ -242,7 +266,9 @@ class DatabricksClient:
                 raise RuntimeError(f"Databricks statement did not succeed: {message}")
             self._sleep(POLL_SECONDS)
             response = self._request("GET", f"/api/2.0/sql/statements/{statement_id}")
-        raise RuntimeError("Databricks statement did not finish within the polling budget")
+        raise ConnectorConfigError(
+            "Databricks statement did not finish in time; the SQL warehouse may still be starting, so retry shortly"
+        )
 
     def _bearer(self) -> str:
         if self._token is None or time.monotonic() >= self._token_expires_at:
@@ -332,6 +358,41 @@ class DatabricksFixtureClient:
         path = self.fixture / name
         payload = read_json(path) if path.exists() else []
         return [row for row in payload if isinstance(row, dict)] if isinstance(payload, list) else []
+
+
+def client_from_config(
+    credentials: dict[str, Any], *, env: dict[str, str] | None = None, max_polls: int = MAX_POLLS
+) -> DatabricksClient:
+    env = runtime_env(env)
+    host = str(credentials.get("host") or env.get("DATABRICKS_HOST") or "").strip()
+    fields = {
+        name: str(credentials.get(name) or "").strip() for name in ("warehouse_id", "catalog", "schema", "client_id")
+    }
+    secret = resolve_secret_ref(
+        str(credentials.get("client_secret_ref") or ""), env, field="client_secret_ref"
+    ) or resolve_provider_default("DATABRICKS_CLIENT_SECRET", env)
+    if not host or not secret or not all(fields.values()):
+        raise ValueError(
+            "databricks-evidence-lake sync requires --fixture-dir, or a configured host, warehouse_id, catalog, "
+            "schema, and service-principal client_id plus its OAuth secret (client_secret_ref or "
+            "DATABRICKS_CLIENT_SECRET)"
+        )
+    return DatabricksClient(
+        host,
+        client_id=fields["client_id"],
+        client_secret=secret,
+        warehouse_id=fields["warehouse_id"],
+        catalog=fields["catalog"],
+        schema=fields["schema"],
+        max_polls=max_polls,
+    )
+
+
+def probe_databricks_access(*, credentials: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+    """Read at most one row per mapped table, or per GRC Lake evidence view."""
+    client = client_from_config(credentials, max_polls=PROBE_MAX_POLLS)
+    specs = resolve_mappings(options)
+    return probe_mappings(client, specs) if specs else client.probe_views()
 
 
 def collect_databricks_evidence(

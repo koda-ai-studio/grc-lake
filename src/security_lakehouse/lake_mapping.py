@@ -33,19 +33,19 @@ import json
 import logging
 import math
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from functools import lru_cache
+from functools import lru_cache, partial
 from importlib import resources
 from numbers import Number
 from pathlib import Path
 from typing import Any
 
-from security_lakehouse.connector_errors import CollectionGapError
+from security_lakehouse.connector_errors import CollectionGapError, ConnectorConfigError
 from security_lakehouse.models import parse_event_time, utc_iso
 
 logger = logging.getLogger(__name__)
@@ -1256,27 +1256,27 @@ def _mapping_gap(
     }
 
 
-def probe_mappings(client: Any, specs: list[MappingSpec]) -> dict[str, Any]:
-    """Read one row per mapped table to prove the read scope; errors carry the exception class only."""
-    checks: list[dict[str, Any]] = []
-    for spec in specs:
+def run_read_checks(checks: Iterable[tuple[str, str, Callable[[], dict[str, Any]]]]) -> dict[str, Any]:
+    """Run each ``(name, table, read)`` probe; a provider error is reduced to its class name."""
+    results: list[dict[str, Any]] = []
+    for name, table, read in checks:
+        result: dict[str, Any] = {"mapping": name, "table": table, "ok": True, "sample_rows": None, "error": None}
         try:
-            rows = client.fetch_mapping_rows(spec, since=None, limit=1)
+            result.update(read())
         except Exception as exc:  # noqa: BLE001 - probes surface sanitized errors
-            checks.append(
-                {
-                    "mapping": spec.name,
-                    "table": spec.source_table,
-                    "ok": False,
-                    "sample_rows": None,
-                    "error": exc.__class__.__name__,
-                }
-            )
-            continue
-        checks.append(
-            {"mapping": spec.name, "table": spec.source_table, "ok": True, "sample_rows": len(rows), "error": None}
-        )
-    return {"ok": all(check["ok"] for check in checks), "mappings": checks}
+            error = str(exc) if isinstance(exc, ConnectorConfigError) else exc.__class__.__name__
+            result.update(ok=False, error=error)
+        results.append(result)
+    return {"ok": all(result["ok"] for result in results), "mappings": results}
+
+
+def probe_mappings(client: Any, specs: list[MappingSpec]) -> dict[str, Any]:
+    """Read one row per mapped table to prove the read scope."""
+
+    def read(spec: MappingSpec) -> dict[str, Any]:
+        return {"sample_rows": len(client.fetch_mapping_rows(spec, since=None, limit=1))}
+
+    return run_read_checks((spec.name, spec.source_table, partial(read, spec)) for spec in specs)
 
 
 def read_fixture_table(fixture_dir: str | Path, table: str) -> list[dict[str, Any]]:

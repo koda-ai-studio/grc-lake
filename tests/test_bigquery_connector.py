@@ -11,7 +11,7 @@ import pytest
 
 import security_lakehouse.connector_runner as connector_runner
 from security_lakehouse import connectors_bigquery as bq
-from security_lakehouse.connector_state import append_config_event, configure_payload_error
+from security_lakehouse.connector_state import append_config_event, configure_payload_error, run_probe
 from security_lakehouse.connectors import load_connector_catalog, validate_connector_catalog
 from security_lakehouse.io import read_jsonl
 from security_lakehouse.lake_mapping import resolve_mapping_ref
@@ -136,3 +136,39 @@ def test_fixture_sync_through_the_runner(tmp_path: Path) -> None:
     assert result.evidence_count == 2
     assert validate_raw_events(raw) == []
     assert {row["status"] for row in raw} == {"open", "pass"}
+
+
+def test_probe_validates_access_with_a_free_dry_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from google.api_core.exceptions import Forbidden
+
+    client, executed = _client(monkeypatch, [], maximum_bytes_billed=1_000)
+    jobs: list[Any] = []
+    denied = False
+
+    def query(sql: str, *, job_config: Any) -> Any:
+        jobs.append((sql, job_config))
+        if denied:
+            raise Forbidden("Access Denied: table acme-sec-prod:security_lake.sh_findings")
+        return type("Job", (), {"total_bytes_processed": 5_000})()
+
+    monkeypatch.setattr(client.client, "query", query)
+    monkeypatch.setattr(bq, "client_from_config", lambda *_a: client)
+
+    def probe() -> dict[str, Any]:
+        mapping = {"preset": "ocsf/compliance_finding", "source": {"table": "security_lake.sh_findings"}}
+        return run_probe(
+            tmp_path,
+            connector_id="bigquery-evidence-lake",
+            credentials={"project_id": "acme-sec-prod"},
+            options={"mapping": mapping},
+        )
+
+    good = probe()
+    assert (good["result"], good["metadata"]["probe_mode"]) == ("ok", "live")
+    [check] = good["metadata"]["mappings"]
+    assert (check["estimated_bytes"], check["exceeds_byte_cap"]) == (5_000, True)
+    assert jobs[0][1].dry_run is True and executed.calls == []
+    denied = True
+    bad = probe()
+    assert bad["result"] == "error" and "Forbidden" in bad["error"]
+    assert "acme-sec-prod" not in bad["error"]

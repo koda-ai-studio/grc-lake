@@ -21,6 +21,7 @@ Requires the ``bigquery`` extra (``google-cloud-bigquery``).
 from __future__ import annotations
 
 import re
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,8 @@ from security_lakehouse.lake_mapping import (
     compile_select,
     json_safe_row,
     read_fixture_table,
+    resolve_mappings,
+    run_read_checks,
 )
 
 CONNECTOR_ID = "bigquery-evidence-lake"
@@ -80,7 +83,7 @@ class BigQueryClient:
         self.allow_cross_project = bool(allow_cross_project)
         self.client = bigquery.Client(project=project, location=location, credentials=credentials)
 
-    def fetch_mapping_rows(self, spec: MappingSpec, *, since: str | None, limit: int) -> list[dict[str, Any]]:
+    def _query(self, spec: MappingSpec, *, since: str | None, limit: int, dry_run: bool = False) -> tuple[str, Any]:
         parts = str(spec.source_table).split(".")
         if len(parts) == 3 and parts[0] != self.project and not self.allow_cross_project and in_server_mode():
             raise ConnectorConfigError(
@@ -90,16 +93,27 @@ class BigQueryClient:
         namespace = (self.project, self.dataset) if self.dataset else ()
         query = compile_select(spec, "bigquery", since=since, limit=limit, default_namespace=namespace)
         job_config = self._bigquery.QueryJobConfig(
+            dry_run=dry_run,
             query_parameters=[
                 self._bigquery.ScalarQueryParameter(name, type_, value)
                 for name, type_, value in query.bigquery_parameters()
             ],
             use_legacy_sql=False,
-            maximum_bytes_billed=self.maximum_bytes_billed,
+            maximum_bytes_billed=None if dry_run else self.maximum_bytes_billed,
             labels={"app": "trustops", "purpose": "lake-reader"},
         )
-        rows = self.client.query_and_wait(query.sql, job_config=job_config)
+        return query.sql, job_config
+
+    def fetch_mapping_rows(self, spec: MappingSpec, *, since: str | None, limit: int) -> list[dict[str, Any]]:
+        sql, job_config = self._query(spec, since=since, limit=limit)
+        rows = self.client.query_and_wait(sql, job_config=job_config)
         return [json_safe_row(dict(row.items())) for row in rows]
+
+    def check_mapping(self, spec: MappingSpec) -> dict[str, Any]:
+        """Validate the full read with a dry run, which reads no rows and is not billed."""
+        sql, job_config = self._query(spec, since=None, limit=DEFAULT_MAX_ROWS, dry_run=True)
+        estimate = int(self.client.query(sql, job_config=job_config).total_bytes_processed or 0)
+        return {"estimated_bytes": estimate, "exceeds_byte_cap": estimate > self.maximum_bytes_billed}
 
 
 class BigQueryFixtureClient:
@@ -127,6 +141,15 @@ def client_from_config(credentials: dict[str, Any], options: dict[str, Any]) -> 
         credentials=gcp_credentials(credentials),
         allow_cross_project=str(options.get("allow_cross_project") or "").strip().lower() in {"1", "true", "yes"},
     )
+
+
+def probe_bigquery_access(*, credentials: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+    """Dry-run each mapped query to check access, tables, and columns without reading rows."""
+    specs = resolve_mappings(options)
+    if not specs:
+        raise ValueError("bigquery-evidence-lake needs options.mapping or options.mappings")
+    client = client_from_config(credentials, options)
+    return run_read_checks((spec.name, str(spec.source_table), partial(client.check_mapping, spec)) for spec in specs)
 
 
 def collect_bigquery_evidence(

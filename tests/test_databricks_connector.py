@@ -15,7 +15,7 @@ import pytest
 import security_lakehouse.connector_runner as connector_runner
 from security_lakehouse import netguard
 from security_lakehouse.connector_errors import CollectionGapError
-from security_lakehouse.connector_state import append_config_event
+from security_lakehouse.connector_state import append_config_event, run_probe
 from security_lakehouse.connectors_databricks import (
     DatabricksClient,
     DatabricksFixtureClient,
@@ -545,3 +545,45 @@ def test_documented_minimum_permissions_include_the_sql_access_entitlement() -> 
     catalog = json.loads((Path(__file__).resolve().parents[1] / "connectors/catalog.json").read_text())
     row = next(c for c in catalog["connectors"] if c["connector_id"] == "databricks-evidence-lake")
     assert any("databricks-sql-access" in permission for permission in row["minimum_permissions"])
+
+
+def _probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: dict[str, Any], **options: Any) -> tuple[Any, list]:
+    monkeypatch.setenv("DATABRICKS_CLIENT_SECRET", "sp-secret")
+    seen = _fake_workspace(
+        monkeypatch,
+        {
+            ("POST", "/oidc/v1/token"): {"access_token": "tok", "token_type": "Bearer", "expires_in": 3600},
+            ("POST", "/api/2.0/sql/statements"): answer,
+        },
+    )
+    credentials = {
+        "host": HOST,
+        "warehouse_id": "wh123",
+        "catalog": "trustops",
+        "schema": "evidence",
+        "client_id": "sp-app-id",
+        "client_secret_ref": "DATABRICKS_CLIENT_SECRET",
+    }
+    run = run_probe(tmp_path, connector_id="databricks-evidence-lake", credentials=credentials, options=options)
+    return run, [json.loads(request.data)["statement"] for request in seen[1:]]
+
+
+def test_probe_reads_at_most_one_row_from_each_evidence_view(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    answer = {
+        "statement_id": "s1",
+        "status": {"state": "SUCCEEDED"},
+        "manifest": {"schema": {"columns": [{"name": "audit_id"}]}, "total_row_count": 0},
+    }
+    run, statements = _probe(tmp_path, monkeypatch, answer)
+    assert (run["result"], run["metadata"]["probe_mode"]) == ("ok", "live")
+    assert len(statements) == 4 and all(statement.endswith(" LIMIT 1") for statement in statements)
+
+
+@pytest.mark.parametrize("mapped", [False, True])
+def test_probe_names_the_table_it_could_not_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mapped: bool) -> None:
+    mapping = {"preset": "ocsf/authentication", "source": {"table": "lake.sign_ins"}}
+    answer = {"statement_id": "s1", "status": {"state": "FAILED", "error": {"message": "denied for sp-app-id"}}}
+    run, _ = _probe(tmp_path, monkeypatch, answer, **({"mapping": mapping} if mapped else {}))
+    assert run["result"] == "error"
+    assert ("lake.sign_ins" if mapped else "GRC_LAKE_AUDIT_EVENTS") in json.dumps(run["metadata"])
+    assert "sp-app-id" not in run["error"]

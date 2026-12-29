@@ -11,7 +11,7 @@ import pytest
 
 import security_lakehouse.connector_runner as connector_runner
 from security_lakehouse import connectors_iceberg as ice
-from security_lakehouse.connector_state import append_config_event, configure_payload_error
+from security_lakehouse.connector_state import append_config_event, configure_payload_error, run_probe
 from security_lakehouse.connectors import load_connector_catalog, validate_connector_catalog
 from security_lakehouse.io import read_jsonl
 from security_lakehouse.lake_mapping import map_rows, resolve_mapping_ref
@@ -113,6 +113,64 @@ def test_iceberg_reader_bounds_timestamp_columns_without_a_zone_as_utc(sql_catal
 def test_iceberg_reader_limit_keeps_the_oldest_rows(sql_catalog: Any) -> None:
     rows = _reader(sql_catalog).fetch_mapping_rows(_api_spec(), since=None, limit=2)
     assert [row["metadata"]["uid"] for row in rows] == ["a", "d"]
+
+
+def test_iceberg_reader_scans_a_few_files_at_a_time(sql_catalog: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pyiceberg.io import pyarrow as arrow_io
+
+    table = sql_catalog.load_table("sec.cloud_trail_mgmt")
+    for day in (19, 18, 17, 16):
+        table.append(pa.Table.from_pylist([_row(f"day-{day}", day)], schema=SCHEMA))
+    groups: list[int] = []
+    original = arrow_io.ArrowScan.to_record_batches
+
+    def record(self: Any, tasks: Any) -> Any:
+        group = list(tasks)
+        groups.append(len(group))
+        return original(self, group)
+
+    monkeypatch.setattr(arrow_io.ArrowScan, "to_record_batches", record)
+    monkeypatch.setattr(ice, "FILES_PER_SCAN", 2)
+    rows = _reader(sql_catalog).fetch_mapping_rows(_api_spec(), since=None, limit=3)
+    assert [row["metadata"]["uid"] for row in rows] == ["day-16", "day-17", "day-18"]
+    assert groups == [2, 2, 1]
+
+
+def test_bounded_reads_keep_only_the_oldest_rows_in_memory() -> None:
+    per_batch, batches, limit = 20_000, 50, 100
+    start = pa.total_allocated_bytes()
+    peak = 0
+
+    def source() -> Any:
+        nonlocal peak
+        for index in range(batches):
+            peak = max(peak, pa.total_allocated_bytes() - start)
+            # Newest first, so every later batch replaces what was kept.
+            low = (batches - index) * per_batch
+            yield pa.record_batch({"seen": pa.array(range(low, low + per_batch), type=pa.int64())})
+
+    rows = ice._oldest_rows(source(), "seen", limit)
+    assert [row["seen"] for row in rows] == list(range(per_batch, per_batch + limit))
+    assert peak < 8 * per_batch * 8 < batches * per_batch * 8
+
+
+def test_iceberg_probe_reads_one_row_from_each_mapped_table(
+    sql_catalog: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ice, "build_reader", lambda *_a, **_k: _reader(sql_catalog))
+    credentials = {"catalog_type": "rest", "uri": "https://catalog.example.com", "warehouse": "main"}
+
+    def probe(table: str) -> dict[str, Any]:
+        mapping = {"preset": "ocsf/api_activity", "source": {"table": table}}
+        return run_probe(
+            tmp_path, connector_id="iceberg-parquet-lake", credentials=credentials, options={"mapping": mapping}
+        )
+
+    good = probe("sec.cloud_trail_mgmt")
+    assert (good["result"], good["metadata"]["probe_mode"]) == ("ok", "live")
+    assert good["metadata"]["mappings"][0]["sample_rows"] == 1
+    missing = probe("sec.not_there")
+    assert missing["result"] == "error" and "NoSuchTableError" in missing["error"]
 
 
 def test_iceberg_reader_tolerates_columns_the_table_lacks(sql_catalog: Any) -> None:

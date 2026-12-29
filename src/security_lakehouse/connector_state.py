@@ -39,9 +39,15 @@ from security_lakehouse.connectors import (
 from security_lakehouse.connectors_aws import CONNECTOR_ID as AWS_CONNECTOR_ID
 from security_lakehouse.connectors_aws import probe_aws_access
 from security_lakehouse.connectors_azure import probe_azure_access
+from security_lakehouse.connectors_bigquery import CONNECTOR_ID as BIGQUERY_CONNECTOR_ID
+from security_lakehouse.connectors_bigquery import probe_bigquery_access
 from security_lakehouse.connectors_clickhouse import CONNECTOR_ID as CLICKHOUSE_CONNECTOR_ID
 from security_lakehouse.connectors_clickhouse import discover_clickhouse_scope, probe_clickhouse_access
+from security_lakehouse.connectors_databricks import CONNECTOR_ID as DATABRICKS_CONNECTOR_ID
+from security_lakehouse.connectors_databricks import probe_databricks_access
 from security_lakehouse.connectors_gcp import probe_gcp_access
+from security_lakehouse.connectors_iceberg import CONNECTOR_ID as ICEBERG_CONNECTOR_ID
+from security_lakehouse.connectors_iceberg import probe_iceberg_access
 from security_lakehouse.connectors_postgres import CONNECTOR_ID as POSTGRES_CONNECTOR_ID
 from security_lakehouse.connectors_postgres import probe_postgres_access
 from security_lakehouse.connectors_runtime import CONNECTOR_ID as RUNTIME_GATEWAY_CONNECTOR_ID
@@ -1283,6 +1289,14 @@ def has_adapter(connector_id: str) -> bool:
     return connector_id in _implemented_adapters()
 
 
+# Lake readers whose probe checks every mapped table through the sync client.
+LAKE_PROBES = {
+    BIGQUERY_CONNECTOR_ID: probe_bigquery_access,
+    DATABRICKS_CONNECTOR_ID: probe_databricks_access,
+    ICEBERG_CONNECTOR_ID: probe_iceberg_access,
+    POSTGRES_CONNECTOR_ID: probe_postgres_access,
+}
+
 # Connectors whose probe makes a few fast, read-only provider calls through the
 # same client and credential resolution as their sync.
 LIVE_CLOUD_PROBES = {
@@ -1434,8 +1448,8 @@ def run_probe(
         provider_probe = LIVE_CLOUD_PROBES[connector_id]
     elif connector_id == SNOWFLAKE_CONNECTOR_ID:
         provider_probe = probe_snowflake_access
-    elif connector_id == POSTGRES_CONNECTOR_ID:
-        provider_probe = probe_postgres_access
+    elif connector_id in LAKE_PROBES:
+        provider_probe = LAKE_PROBES[connector_id]
     elif connector_id in export_probes:
         provider_probe = export_probes[connector_id][0]
     else:
@@ -1444,7 +1458,7 @@ def run_probe(
     try:
         probe = provider_probe(credentials=effective_credentials, options=effective_options, **extra)
     except Exception as exc:
-        if connector_id not in {AWS_CONNECTOR_ID, *LIVE_CLOUD_PROBES} and not isinstance(exc, ValueError):
+        if connector_id not in {AWS_CONNECTOR_ID, *LIVE_CLOUD_PROBES, *LAKE_PROBES} and not isinstance(exc, ValueError):
             raise
         return record("error", error=_safe_run_error(exc, include_provider_message=connector_id == AWS_CONNECTOR_ID))
 
@@ -1460,11 +1474,11 @@ def run_probe(
         if failed:
             return record("error", error="Snowflake read scope is not ready: " + ", ".join(failed), metadata=probe)
         evidence_count = len(probe.get("views", []))
-    elif connector_id == POSTGRES_CONNECTOR_ID and not probe["ok"]:
+    elif connector_id in LAKE_PROBES and not probe["ok"]:
         failed = [f"{check['mapping']} ({check['error']})" for check in probe["mappings"] if not check["ok"]]
         return record(
             "error",
-            error="PostgreSQL read scope is not ready: " + ", ".join(failed),
+            error="Read scope is not ready: " + ", ".join(failed),
             metadata={**probe, "probe_mode": "live"},
         )
     elif connector_id in export_probes:
