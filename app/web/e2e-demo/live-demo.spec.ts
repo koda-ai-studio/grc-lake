@@ -344,7 +344,11 @@ for (const width of [1440, 390])
             (await ids()).filter((id) => id?.startsWith("source:")).length,
         )
         .toBe(0);
-      await expect(page.getByText(/of 20 loaded nodes/)).toBeVisible();
+      const shown = (await ids()).length;
+      expect(shown).toBeLessThan(original.length);
+      await expect(
+        page.getByText(`${shown} of ${original.length} loaded nodes`),
+      ).toBeVisible();
       await expectHealthy(page);
       await expect
         .poll(() =>
