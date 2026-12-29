@@ -5,6 +5,9 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Add a read-only PostgreSQL reader (preview), `postgres-evidence-db`. It reads existing tables and views through lake mappings, verifies the server certificate, and fails when row-level security would hide rows. Tested against a local PostgreSQL 16 server only
+- Store UUIDs, network addresses and intervals read from a lake as text, and `NaN` or infinite numbers as missing, instead of failing or writing invalid JSON
+
 ## 0.3.28 - 2026-12-29
 
 - Read findings from OCSF 1.3 to 1.10, which list `resources` instead of one `resource`, with the `ocsf/compliance_finding_1_3` and `ocsf/vulnerability_finding_1_3` presets. A finding on several resources becomes evidence for each one through the new `source.expand` mapping option. Add `ocsf/user_management` and `ocsf/role_management` for the classes that replace Account Change in OCSF 1.9.

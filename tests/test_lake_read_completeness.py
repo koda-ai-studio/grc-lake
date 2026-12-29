@@ -87,6 +87,7 @@ def test_preview_reports_overflow_even_when_every_sampled_row_maps():
         "snowflake-evidence-lake",
         "clickhouse-telemetry-lake",
         "bigquery-evidence-lake",
+        "postgres-evidence-db",
         "iceberg-parquet-lake",
     ],
 )

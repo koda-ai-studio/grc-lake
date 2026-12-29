@@ -38,6 +38,13 @@ export const CONNECTOR_VISUALS: Record<string, ConnectorVisual> = {
     bg: "#eef4ff",
     categoryLabel: "Data warehouse",
   },
+  "postgres-evidence-db": {
+    vendor: "PostgreSQL",
+    mark: "PG",
+    accent: "#336791",
+    bg: "#eef4ff",
+    categoryLabel: "Database",
+  },
   "iceberg-parquet-lake": {
     vendor: "Apache Iceberg",
     mark: "ICE",

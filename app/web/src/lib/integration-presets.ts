@@ -328,6 +328,24 @@ const PRESETS: Record<string, IntegrationPreset> = {
       "Every query sets maximum_bytes_billed, so an oversized scan fails instead of running.",
     ],
   },
+  "postgres-evidence-db": {
+    connectorId: "postgres-evidence-db",
+    title: "PostgreSQL evidence database (preview)",
+    authLabel: "Read-only database role",
+    badges: ["Read-only queries", "Verified TLS"],
+    summary:
+      "Read evidence from PostgreSQL tables or views you already keep. Create a dedicated role with SELECT on them, then supply a mapping through the API or CLI.",
+    providerSetup:
+      "Create a login role with CONNECT on the database, USAGE on the schema and SELECT on the mapped tables or views.",
+    trustOpsInput:
+      "Host, database, role name, a password reference, and a mapping (a preset such as ocsf/authentication or your own spec).",
+    advancedTitle: "How reads work",
+    advancedDetails: [
+      "Each mapping runs one parameterized SELECT in a read-only transaction with a statement timeout.",
+      "The server certificate and host name are verified; a private CA is named by reference.",
+      "If a row-level security policy would hide rows from the role, the read fails instead of returning part of the table.",
+    ],
+  },
   "iceberg-parquet-lake": {
     connectorId: "iceberg-parquet-lake",
     title: "Iceberg / Parquet lake (preview)",

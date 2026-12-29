@@ -274,6 +274,12 @@
       "owner": null
     },
     {
+      "connector_id": "postgres-evidence-db",
+      "fixture_tests": ["tests/test_postgres_connector.py"],
+      "live_record": null,
+      "owner": null
+    },
+    {
       "connector_id": "entra-identity",
       "fixture_tests": ["tests/test_entra_connector.py"],
       "owner": null,

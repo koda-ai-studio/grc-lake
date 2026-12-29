@@ -128,6 +128,9 @@ from security_lakehouse.connectors_okta import (
     collect_okta_system_log_evidence,
 )
 from security_lakehouse.connectors_pagerduty import PagerDutyClient, PagerDutyFixtureClient, collect_pagerduty_evidence
+from security_lakehouse.connectors_postgres import SOURCE as POSTGRES_SOURCE
+from security_lakehouse.connectors_postgres import PostgresFixtureClient
+from security_lakehouse.connectors_postgres import client_from_config as postgres_client_from_config
 from security_lakehouse.connectors_rippling import (
     RipplingClient,
     RipplingFixtureClient,
@@ -942,6 +945,24 @@ def _build_iceberg(inputs: SyncInputs) -> list[dict[str, Any]]:
     return collect_iceberg_evidence(reader, specs, since=inputs.since, max_rows=_max_rows_per_sync(inputs.options))
 
 
+def _build_postgres(inputs: SyncInputs) -> list[dict[str, Any]]:
+    specs = resolve_mappings(inputs.options)
+    if not specs:
+        raise ValueError("postgres-evidence-db needs options.mapping or options.mappings")
+    client: Any = (
+        PostgresFixtureClient(inputs.fixture_dir)
+        if inputs.fixture_dir
+        else postgres_client_from_config(inputs.credentials, inputs.options, env=inputs.env)
+    )
+    return collect_mapped_evidence(
+        lambda spec, bound, limit: client.fetch_mapping_rows(spec, since=bound, limit=limit),
+        specs,
+        since=inputs.since,
+        max_rows=_max_rows_per_sync(inputs.options),
+        default_source=POSTGRES_SOURCE,
+    )
+
+
 def _build_bigquery(inputs: SyncInputs) -> list[dict[str, Any]]:
     specs = resolve_mappings(inputs.options)
     if not specs:
@@ -1104,6 +1125,7 @@ REGISTRY: dict[str, ConnectorBuilder] = {
     TRAINING_CONNECTOR_ID: _build_training,
     "iceberg-parquet-lake": _build_iceberg,
     "bigquery-evidence-lake": _build_bigquery,
+    "postgres-evidence-db": _build_postgres,
     "kandji-devices": _build_kandji_devices,
     "bitbucket-repos": _build_bitbucket_repos,
     "defender-endpoint": _build_defender_endpoint,

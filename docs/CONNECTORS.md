@@ -185,7 +185,7 @@ grc-lake connectors list
 
 ## Connector Runner
 
-The catalog contains **40 catalog contracts**: **37 executable adapters** and
+The catalog contains **41 catalog contracts**: **38 executable adapters** and
 3 configuration/access boundaries. Adapters include direct source/API collectors,
 existing-lake readers and incremental event-log readers. Boundaries describe
 read-only access or managed evidence; they have no standalone sync adapter.
@@ -228,6 +228,7 @@ kubeconfig). See [Hosted connector credentials](SERVER_AUTH.md#hosted-connector-
 | `clickhouse-telemetry-lake` | telemetry analytics     | executable existing-lake read           |
 | `iceberg-parquet-lake`      | Iceberg / Parquet lake  | executable existing-lake read (preview) |
 | `bigquery-evidence-lake`    | BigQuery evidence       | executable existing-lake read (preview) |
+| `postgres-evidence-db`      | PostgreSQL evidence     | executable existing-lake read (preview) |
 | `object-storage-evidence`   | object evidence store   | executable existing-lake read           |
 | `okta-system-log`           | Okta System Log API     | **implemented** (incremental)           |
 | `siem-alerts`               | SIEM/detection exports  | executable existing-lake read           |
@@ -1605,7 +1606,8 @@ through a lake mapping (`options.mapping` / `options.mappings`) instead of the
 GRC Lake views. `iceberg-parquet-lake` reads Iceberg tables through AWS Glue
 (including Amazon Security Lake, with OCSF presets by default) or an Iceberg REST
 catalog, and Parquet on S3 or an allowed local root. `bigquery-evidence-lake` reads
-BigQuery tables with Application Default Credentials. The spec, the OCSF presets,
+BigQuery tables with Application Default Credentials. `postgres-evidence-db` reads
+PostgreSQL tables and views with a read-only role over verified TLS. The spec, the OCSF presets,
 `lake map --dry-run`, and per-backend least-privilege setup are in
 [BRING_YOUR_OWN_LAKE.md](BRING_YOUR_OWN_LAKE.md).
 

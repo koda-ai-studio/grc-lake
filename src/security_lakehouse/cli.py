@@ -314,7 +314,7 @@ def _parser() -> argparse.ArgumentParser:
     lake_map.add_argument(
         "--dialect",
         default="snowflake",
-        choices=["snowflake", "databricks", "clickhouse", "bigquery"],
+        choices=["snowflake", "databricks", "clickhouse", "bigquery", "postgres"],
         help="SQL dialect for the compiled query shown in the preview (default snowflake)",
     )
     lake_map.add_argument("--since", default=None, help="ISO-8601 watermark to preview an incremental read from")

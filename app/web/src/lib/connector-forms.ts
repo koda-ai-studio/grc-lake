@@ -79,6 +79,50 @@ export const CONNECTOR_CREDENTIAL_FIELDS: Record<string, ConnectorFieldDef[]> =
         placeholder: "US",
       },
     ],
+    "postgres-evidence-db": [
+      {
+        name: "host",
+        label: "Database host",
+        placeholder: "db.example.com",
+        required: true,
+      },
+      {
+        name: "port",
+        label: "Port (optional)",
+        placeholder: "5432",
+      },
+      {
+        name: "database",
+        label: "Database",
+        placeholder: "security",
+        required: true,
+      },
+      {
+        name: "user",
+        label: "Read-only role",
+        placeholder: "grc_lake_reader",
+        required: true,
+      },
+      {
+        name: "credential_ref",
+        label: "Password reference",
+        placeholder: "EVIDENCE_DB_PASSWORD",
+        required: true,
+        hint: "Environment variable name holding the role's password.",
+      },
+      {
+        name: "schema",
+        label: "Default schema (optional)",
+        placeholder: "public",
+        hint: "Qualifies one-part table names in mappings.",
+      },
+      {
+        name: "ca_file_ref",
+        label: "CA file reference (optional)",
+        placeholder: "EVIDENCE_DB_CA_FILE",
+        hint: "Environment variable name holding the path of a private CA file; the system trust store is used otherwise.",
+      },
+    ],
     "iceberg-parquet-lake": [
       {
         name: "catalog_type",
@@ -802,6 +846,14 @@ export const CONNECTOR_SCOPE_FIELDS: Record<string, ConnectorFieldDef[]> = {
       label: "Max bytes billed per query",
       placeholder: "10737418240",
       hint: "Queries that would scan more fail instead of running; defaults to 10 GiB.",
+    },
+  ],
+  "postgres-evidence-db": [
+    {
+      name: "statement_timeout_seconds",
+      label: "Statement timeout (seconds)",
+      placeholder: "300",
+      hint: "A query that runs longer is cancelled and the sync fails; the maximum is 3600.",
     },
   ],
   "iceberg-parquet-lake": [

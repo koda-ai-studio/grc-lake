@@ -64,6 +64,7 @@ def test_preview_connectors_are_wired_into_the_console_and_badged() -> None:
         "databricks-evidence-lake",
         "iceberg-parquet-lake",
         "bigquery-evidence-lake",
+        "postgres-evidence-db",
         "training-completion",
     }
     lib = ROOT / "app/web/src/lib"
