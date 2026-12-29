@@ -155,7 +155,13 @@ def build_component_definition(
     elif lake_dir is not None:
         from security_lakehouse.mapping_review import effective_safeguards
 
+        if not Path(lake_dir).is_dir():
+            raise ValueError(f"lake not found: {lake_dir}")
         payload = effective_safeguards(lake_dir)
+        if not payload["review_log_verified"]:
+            raise ValueError(
+                "this lake's mapping review log does not verify, so its rejected mappings cannot be withheld"
+            )
     else:
         payload = load_safeguards()
     controls = catalog if catalog is not None else load_control_catalog()

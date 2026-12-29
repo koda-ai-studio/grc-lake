@@ -162,6 +162,13 @@ def _tasks_query(
     return stmt
 
 
+def clean_resolution_note(value: object) -> str:
+    note = str(value).strip()
+    if len(note) > RESOLUTION_NOTE_MAX:
+        raise ValueError(f"resolution_note must be at most {RESOLUTION_NOTE_MAX} characters")
+    return note
+
+
 def update_task(
     session: Session,
     *,
@@ -209,10 +216,7 @@ def update_task(
     if "due_at" in changes:
         task.due_at = changes["due_at"]
     if changes.get("resolution_note") is not None:
-        note = str(changes["resolution_note"]).strip()
-        if len(note) > RESOLUTION_NOTE_MAX:
-            raise ValueError(f"resolution_note must be at most {RESOLUTION_NOTE_MAX} characters")
-        task.resolution_note = note
+        task.resolution_note = clean_resolution_note(changes["resolution_note"])
     task.updated_at = moment
     session.flush()
     return task

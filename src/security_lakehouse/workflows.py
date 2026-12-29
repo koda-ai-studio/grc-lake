@@ -230,7 +230,7 @@ def _action_assign_owner(lake: Path, params: dict[str, Any], *, dry_run: bool = 
         state = str(params.get("state") or "triaged")
         return {
             "dry_run": True,
-            "would": (f"append a triage event for violation {violation_id!r} (assignee={assignee!r}, state={state!r})"),
+            "would": f"append a triage event for violation {violation_id!r} (state={state!r})",
             "violation_id": violation_id,
             "assignee": assignee,
             "tracking_id": None,

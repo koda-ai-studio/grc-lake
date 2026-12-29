@@ -100,6 +100,29 @@
       "severity": "medium",
       "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
       "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
+      "name": "privilege_grant_status_text",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 7
+        },
+        {
+          "column": "status_id",
+          "op": "is_null"
+        },
+        {
+          "column": "status",
+          "op": "eq",
+          "value": "Success"
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
     }
   ],
   "attributes": {

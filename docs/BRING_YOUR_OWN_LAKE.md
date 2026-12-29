@@ -34,8 +34,9 @@ See the [deployment and lake compatibility matrix](DEPLOYMENT.md#deployment-and-
 
 Without `mapping`/`mappings`, the Snowflake, Databricks, and ClickHouse readers
 behave exactly as before. With a mapping, they read only the mapped tables, and
-**Test connection** reads one row from each mapped table instead of the GRC Lake
-views.
+for Snowflake and ClickHouse **Test connection** reads one row from each mapped table
+instead of the GRC Lake views. For Databricks, BigQuery and Iceberg / Parquet it checks
+only the configuration; the first sync is the first read.
 
 ## Quick start
 
@@ -292,7 +293,7 @@ bound.
   that probe row is not published as evidence. Exactly reaching the limit is
   complete only when the probe finds no additional row. Iceberg and Parquet
   still materialize their filtered Arrow table before ordering and slicing;
-  this evidence-row bound is not a memory or scanned-byte limit.
+  this evidence-row bound is not a memory or scanned-byte limit. With `source.expand`, the same limit also caps the evidence records a mapping produces.
 - Overflow records a `row_limit_exceeded` collection gap, marks the run partial,
   and holds the previous watermark across **all** mappings. Passes from the
   incomplete mapping become `not_evaluated`; known failures remain open and
@@ -383,8 +384,8 @@ evidence for each one. A resource without a `uid`, or a list of more than 100, i
 mapping error. If a later version of a finding drops a resource, the earlier record
 for that resource stays until it goes stale.
 
-An Update event that shows a grant only in `updated_user` or `updated_group` stays
-`observed`. Class and activity numbers follow the
+An Update event that shows a grant only in `updated_user` or `updated_group`, or a
+group Update that lists only `policies` or `iam_roles`, stays `observed`. Class and activity numbers follow the
 [1.10.0 schema](https://schema.ocsf.io/1.10.0/).
 
 Any other finding state is `not_evaluated`: suppressed, archived, deleted, unknown or
@@ -476,8 +477,8 @@ The binding asserts only what the event shows:
 | `ocsf/user_management`       | `user_update_with_*`           | `activity_id` 2 Update that lists `privileges`, `policies` or `iam_roles`, `status_id` 1 Success                                | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
 | `ocsf/role_management`       | `role_privilege_grant`         | `activity_id` 4, 6 or 8 (assign privileges or resources, attach policies), `status_id` 1 Success                                | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
 | `ocsf/role_management`       | `role_update_with_*`           | `activity_id` 2 Update whose `updated_role` lists `privileges` or `policies`, `status_id` 1 Success                             | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
-| `ocsf/vulnerability_finding` | `vulnerability_management`     | `resource.type` `AwsEc2Instance` or `AwsEcrContainerImage`                                                                      | unchanged (`status_id`)            | `SG-VULNERABILITYMANAGEMENT-001`, `SG-VULNFINDINGS-001` |
-| `ocsf/compliance_finding`    | `configuration_baseline`       | `resource.type` `AwsEc2Instance`                                                                                                | unchanged (`compliance.status_id`) | `SG-CONFIGBASELINE-001`, `SG-CONFIGCHECK-001`           |
+| `ocsf/vulnerability_finding` | `vulnerability_management`     | `resource.type` `AwsEc2Instance`, `AWS::EC2::Instance` or `AwsEcrContainerImage`                                                | unchanged (`status_id`)            | `SG-VULNERABILITYMANAGEMENT-001`, `SG-VULNFINDINGS-001` |
+| `ocsf/compliance_finding`    | `configuration_baseline`       | `resource.type` `AwsEc2Instance` or `AWS::EC2::Instance`                                                                        | unchanged (`compliance.status_id`) | `SG-CONFIGBASELINE-001`, `SG-CONFIGCHECK-001`           |
 
 The `_1_3` finding presets apply the same rules to each entry in `resources`.
 
@@ -486,7 +487,7 @@ preset's control hints, and bind no safeguard. That includes failed sign-ins,
 logoffs, failed grants, other account lifecycle
 changes, group removals and creations, all API activity, all detection findings,
 and findings on resource types the rules do not list.
-When a sign-in has no `status_id`, as in the published CloudTrail mapping, the
+When a sign-in or grant has no `status_id`, as in the published CloudTrail mapping, the
 `*_status_text` rules apply the same outcomes to `status` `Success`. A `status_id` that is present always decides.
 A failed sign-in records an attempt, not a failed control. Once the evidence
 contract is reviewed, a user passes only when every retained successful logon for that user used MFA. That does not show
@@ -550,12 +551,13 @@ Only two finding rules bind a safeguard, and they keep the finding's own status:
 
 - A vulnerability finding on an EC2 instance or ECR container image is evidence
   for `SG-VULNERABILITYMANAGEMENT-001`. New and In Progress findings are open,
-  Resolved findings pass, and Suppressed findings are observations, so they give
-  no verdict.
+  Resolved findings pass, and any other state, such as Suppressed, is
+  `not_evaluated`.
 - A compliance check on an EC2 instance is evidence for `SG-CONFIGBASELINE-001`.
   The preset treats the source's checks, such as AWS Foundational Security Best
   Practices, as the configuration baseline. Confirm that they match the baseline
-  you define before you rely on a pass. Warning results are observations.
+  you define before you rely on a pass. Warning results are
+  `not_evaluated`.
 
 Translated types also count toward each safeguard's observed population. An EC2
 instance that appears only in a detection finding is applicable to the

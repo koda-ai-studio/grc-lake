@@ -192,6 +192,7 @@ class MapResult:
     events: list[dict[str, Any]] = field(default_factory=list)
     errors: list[dict[str, Any]] = field(default_factory=list)
     filtered: int = 0
+    truncated: bool = False
 
 
 @dataclass(frozen=True)
@@ -729,13 +730,15 @@ def map_rows(
     collected_at: datetime | None = None,
     tenant_id: str = "customer-managed",
     default_source: str = "lake",
+    max_events: int | None = None,
 ) -> MapResult:
     """Map fetched source rows to GRC Lake raw events.
 
     Rows that fail a filter or fall before the watermark bound are counted in
     ``filtered``. Rows that cannot be mapped (no id, unparseable time) are
     reported in ``errors`` by 1-based position and never emitted. With
-    ``source.expand`` one row yields one event, or one error, per list item.
+    ``source.expand`` one row yields one event, or one error, per list item;
+    mapping stops, and sets ``truncated``, when that passes ``max_events``.
     """
     now = collected_at or datetime.now(UTC)
     bound = lower_bound(spec, since)
@@ -750,15 +753,19 @@ def map_rows(
         except _RowError as exc:
             result.errors.append({"row": index, "error": str(exc)})
             continue
+        raw_sha256 = _digest(json.dumps(_json_safe(raw), sort_keys=True, separators=(",", ":"), default=str))
         for item in items:
             try:
-                event = _map_row(spec, item, raw, now=now, tenant_id=tenant_id, default_source=default_source)
+                event = _map_row(spec, item, raw_sha256, now=now, tenant_id=tenant_id, default_source=default_source)
             except _RowError as exc:
                 result.errors.append({"row": index, "error": str(exc)})
                 continue
             if bound is not None and parse_event_time(event["event_time"]) < bound:
                 result.filtered += 1
                 continue
+            if max_events is not None and len(result.events) >= max_events:
+                result.truncated = True
+                return result
             result.events.append(event)
     return result
 
@@ -788,7 +795,7 @@ def _expand(spec: MappingSpec, row: dict[str, Any]) -> list[dict[str, Any]]:
 def _map_row(
     spec: MappingSpec,
     row: dict[str, Any],
-    raw: dict[str, Any],
+    raw_sha256: str,
     *,
     now: datetime,
     tenant_id: str,
@@ -835,7 +842,6 @@ def _map_row(
     id_digest = _digest(json.dumps(identity, sort_keys=True, default=str))
     source_slug = re.sub(r"[^a-z0-9_.-]+", "-", source.lower()).strip("-") or "lake"
     stable = f"{source_slug}-{spec.name}-{id_digest[:24]}"
-    raw_sha256 = _digest(json.dumps(_json_safe(raw), sort_keys=True, separators=(",", ":"), default=str))
     evidence_ref = _text(_evaluate(spec.fields.get("evidence_ref"), row)) or (
         f"lake://{spec.source_table}/{id_digest[:24]}"
     )
@@ -1132,7 +1138,6 @@ def collect_mapped_evidence(
     events: list[dict[str, Any]] = []
     for spec in specs:
         rows = fetch(spec, since if spec.incremental else None, max_rows + 1)
-        truncated = len(rows) > max_rows
         result = map_rows(
             spec,
             rows[:max_rows],
@@ -1140,7 +1145,9 @@ def collect_mapped_evidence(
             collected_at=collected_at,
             tenant_id=tenant_id,
             default_source=default_source,
+            max_events=max_rows,
         )
+        truncated = len(rows) > max_rows or result.truncated
         sink = _PREVIEW_SINK.get()
         if sink is not None:
             sink.append(

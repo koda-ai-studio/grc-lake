@@ -125,7 +125,9 @@ def test_a_proposed_mapping_is_never_exported_as_satisfied(tmp_path: Path) -> No
 
 def test_text_survives_the_yaml_round_trip(tmp_path: Path) -> None:
     files = build_opencontrol(_safeguard("proposed"), CATALOG)
-    files["odd.yaml"] = {"a: b": ['x: "y" # z', "", "null", "é\u2028", {"k": ["- v"], "e": [], "m": {}}]}
+    files["odd.yaml"] = {
+        "a: b": ['x: "y" # z', "", "null", "é\u2028\x7f\x85\ufeff", "ok \U0001f600", {"k": ["- v"], "e": [], "m": {}}]
+    }
     write_opencontrol(tmp_path / "out", files)
     for name, document in files.items():
         assert _read(tmp_path / "out", name) == document
@@ -143,4 +145,19 @@ def test_export_is_repeatable_and_never_overwrites(tmp_path: Path, exported: Pat
 def test_paths_cannot_leave_the_export_directory(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValueError, match="unsafe"):
         write_opencontrol(tmp_path / "out", {name: {}})
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("command", [["opencontrol", "export"], ["oscal", "export", "--component-definition"]])
+@pytest.mark.parametrize("state", ["missing", "unverified"])
+def test_a_lake_whose_review_decisions_cannot_be_read_is_not_exported(
+    tmp_path: Path, command: list[str], state: str
+) -> None:
+    lake = tmp_path / "lake"
+    if state == "unverified":
+        log = lake / "gold" / "mapping_reviews.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text('{"decision": "reject", ', encoding="utf-8")
+    with pytest.raises(SystemExit, match="lake"):
+        main([*command, "--lake", str(lake), "--out", str(tmp_path / "out")])
     assert not (tmp_path / "out").exists()

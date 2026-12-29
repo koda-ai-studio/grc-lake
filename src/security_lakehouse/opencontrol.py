@@ -9,6 +9,7 @@ OSCAL component definition this is built from.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from security_lakehouse.oscal import _oscal_token, build_component_definition
 
 COMPONENT_SCHEMA_VERSION = "3.1.0"
 PROJECT_SCHEMA_VERSION = "1.0.0"
+_NOT_PLAIN_IN_YAML = re.compile("[\x7f-\x9f\u2028\u2029\ud800-\udfff\ufeff\ufffe\uffff]")
 
 
 def build_opencontrol(
@@ -114,18 +116,23 @@ def write_opencontrol(directory: str | Path, files: dict[str, JsonObject]) -> No
 
 
 def _yaml_lines(value: Any) -> list[str]:
-    """Block-style YAML. A JSON string is a valid double-quoted YAML scalar, so text needs no other escaping."""
+    """Block-style YAML. A JSON string is a valid double-quoted YAML scalar, so text needs little other escaping."""
     if isinstance(value, dict) and value:
         lines: list[str] = []
         for key, item in value.items():
             nested = _yaml_lines(item)
             if isinstance(item, dict | list) and item:
-                lines += [f"{json.dumps(key)}:", *(f"  {line}" for line in nested)]
+                lines += [f"{_scalar(key)}:", *(f"  {line}" for line in nested)]
             else:
-                lines.append(f"{json.dumps(key)}: {nested[0]}")
+                lines.append(f"{_scalar(key)}: {nested[0]}")
         return lines
     if isinstance(value, list) and value:
         return [
             f"{'- ' if index == 0 else '  '}{line}" for item in value for index, line in enumerate(_yaml_lines(item))
         ]
-    return [json.dumps(value)]
+    return [_scalar(value)]
+
+
+def _scalar(value: Any) -> str:
+    text = json.dumps(value, ensure_ascii=False)
+    return _NOT_PLAIN_IN_YAML.sub(lambda match: f"\\u{ord(match.group()):04x}", text)

@@ -140,6 +140,7 @@ def test_org_review_overlay_is_scoped_and_preserves_receipts(tmp_path, monkeypat
         items=[{"safeguard_id": "SG-ONE", "control_id": "SOC2-CC6.1", "framework_id": "soc2"}],
     )
     approved = build_component_bundle(catalog=catalog, lake_dir=tmp_path / "tenant-a", now=NOW)
+    (tmp_path / "tenant-b").mkdir()
     untouched = build_component_bundle(catalog=catalog, lake_dir=tmp_path / "tenant-b", now=NOW)
     assert approved["manifest.json"]["frameworks"][0]["reviewed_requirement_count"] == 1
     assert untouched["manifest.json"]["frameworks"][0]["reviewed_requirement_count"] == 0
