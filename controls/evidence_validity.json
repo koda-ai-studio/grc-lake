@@ -1,0 +1,60 @@
+{
+  "schema_version": "trustops.evidence_validity.v1",
+  "periods": [
+    {
+      "validity_days": 366,
+      "reason": "Assessor records, approved documents and exercises repeated about once a year.",
+      "evidence_types": [
+        "breach.response_runbook",
+        "input.validation_rules",
+        "integrity.approved_digest",
+        "isms_*_assessment",
+        "nist53_*_assessment",
+        "privacy.agreement",
+        "privacy.notice_version",
+        "privacy.published_notice",
+        "privacy.subprocessor_register",
+        "processing.specification",
+        "resilience.test_report",
+        "retention.schedule",
+        "review_iso27001_*",
+        "review_iso42001_*",
+        "review_soc2_*",
+        "third_party.register"
+      ]
+    },
+    {
+      "validity_days": 92,
+      "reason": "Reviews, tests and extracts of request, disclosure or incident records repeated about once a quarter.",
+      "evidence_types": [
+        "breach.notification_decision",
+        "evaluation_improvement_assessment",
+        "incident.closure_review",
+        "incident.containment_record",
+        "incident.triage_timeline",
+        "input.error_handling_test",
+        "input.validation_test",
+        "operational_improvement_assessment",
+        "post_incident_norms_assessment",
+        "privacy.access_fulfillment",
+        "privacy.access_request_log",
+        "privacy.consent_choice",
+        "privacy.consent_ledger",
+        "privacy.correction_outcome",
+        "privacy.correction_request_log",
+        "privacy.disclosure_log",
+        "privacy.disclosure_record",
+        "privacy.notice_change_delivery",
+        "privacy.request_register",
+        "privacy.transfer_record",
+        "processing.activity_register",
+        "processing.collection_review",
+        "processing.use_review",
+        "recovery_completion_assessment",
+        "recovery_initiation_assessment",
+        "retention.disposal_receipt",
+        "retention.limit_check"
+      ]
+    }
+  ]
+}

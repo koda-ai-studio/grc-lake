@@ -9,6 +9,7 @@ import pytest
 
 from security_lakehouse import mapping_review
 from security_lakehouse.ccf_contracts import evidence_contract_inventory
+from security_lakehouse.evidence_validity import validity_days
 from security_lakehouse.io import read_json, write_jsonl
 from security_lakehouse.pipeline import run_pipeline
 from security_lakehouse.safeguards import load_safeguards
@@ -68,9 +69,9 @@ def test_drafts_record_no_decision_and_change_no_shipped_definition(packet):
     assert not any(shipped[draft["safeguard_id"]].get("required_evidence_types") for draft in packet["drafts"])
 
 
-def records(packet, *, skip=None, age=timedelta(0), status="pass", only=None):
+def records(packet, *, skip=None, status="pass", only=None):
     """Imported raw records: one per drafted evidence type, on one shared asset per asset type."""
-    when = (datetime.now(UTC) - age).isoformat()
+    when = datetime.now(UTC).isoformat()
     rows = []
     for draft in packet["drafts"]:
         sid = draft["safeguard_id"]
@@ -156,9 +157,28 @@ def test_unrelated_evidence_bound_to_a_drafted_safeguard_never_passes(packet, as
     assert set(safeguards.values()) == set(requirements.values()) == {"not_evaluated"}
 
 
-def test_imported_records_older_than_one_day_do_not_pass(packet, assess):
-    assert set(assess(records(packet, age=timedelta(hours=23)))[1].values()) == {"pass"}
-    safeguards, requirements = assess(records(packet, age=timedelta(hours=25)))
+def test_each_drafted_record_expires_on_its_own_schedule(packet, assess):
+    """Every record is one day inside its limit, then the shortest-lived one passes its limit."""
+    limits = {kind: validity_days([kind]) or 1 for draft in packet["drafts"] for kind in required_types(draft)}
+    assert {kind for kind, days in limits.items() if days == 1} == {
+        "integrity.verification_result",
+        "processing.input_validation",
+        "processing.output_validation",
+        "processing.reconciliation",
+        "processing.storage_integrity",
+    }
+    assert set(limits.values()) == {1, 92, 366}
+
+    def aged(extra):
+        rows = records(packet)
+        for row in rows:
+            days = limits[row["event_type"]]
+            when = datetime.now(UTC) - timedelta(days=days) + timedelta(hours=1) - extra
+            row["event_time"] = row["evidence"]["collected_at"] = when.isoformat()
+        return rows
+
+    assert set(assess(aged(timedelta(0)))[1].values()) == {"pass"}
+    safeguards, requirements = assess(aged(timedelta(hours=2)))
     assert set(safeguards.values()) == set(requirements.values()) == {"stale"}
 
 

@@ -26,6 +26,29 @@ evidence. CCF applicability, unobserved assets, and mapping-review requirements
 remain additional gates; agreement is expected for identical rules and scope,
 not for differently scoped requirements.
 
+### How long evidence stays valid
+
+| Evidence                               | Limit                                                  | Counted from                                    |
+| -------------------------------------- | ------------------------------------------------------ | ----------------------------------------------- |
+| Collected by a connector               | The connector's `freshness_slo_minutes`                | Collection time                                 |
+| Imported, with a listed evidence type  | 92 or 366 days, from `controls/evidence_validity.json` | The earlier of `event_time` and collection time |
+| Imported, with any other evidence type | One day                                                | Collection time                                 |
+
+[`controls/evidence_validity.json`](../controls/evidence_validity.json) lists the
+evidence types whose work is repeated about once a quarter or once a year, such as
+assessor records and approved documents. For these, `event_time` is when the work
+was done, so importing an old review again does not renew it. A record with several
+evidence types uses the shortest limit, and has no longer period unless every type
+is listed. FedRAMP KSI records are not listed because their indicators require
+persistent measurement.
+
+The periods are GRC Lake defaults, not requirements quoted from a framework. A
+record inside its period shows that the work was done recently enough; it does not
+show that nothing has changed since. Changing the file changes the evaluation
+fingerprint, so an incremental run evaluates again.
+
+### Program evidence
+
 Program control tests can require more evidence types than a catalog control.
 Materialized controls, program tests, current assessments, and reviewed CCF
 requirements retain the union of catalog and applicable program evidence types.
