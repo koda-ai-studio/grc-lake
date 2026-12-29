@@ -51,12 +51,11 @@ or unevaluated records do not. The tests treat the existing mappings as still
 approved. Adoption would need a new independent review of each one, and the
 `adoption_limits` in the file still apply.
 
-## Pending OCSF review
+## Supporting evidence mappings
 
-The [OCSF mapping review](reviews/OCSF_MAPPING_REVIEW.md) covers five pending
-mappings from OCSF finding evidence. It shows what each decision would do and
-recommends relabeling them as `supporting` instead of approving them. No decision
-is recorded.
+The `SG-MFASIGNIN-001`, `SG-VULNFINDINGS-001` and `SG-CONFIGCHECK-001` mappings are
+`supporting`: they add context and never count toward a requirement. The
+[OCSF mapping review](reviews/OCSF_MAPPING_REVIEW.md) records why.
 
 ## Pending SOC 2 and ISO review
 

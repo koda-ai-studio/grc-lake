@@ -458,10 +458,8 @@ The binding asserts only what the event shows:
 > vulnerability findings and compliance checks also bind to a narrow safeguard
 > that does declare its evidence type and reaches `pass` or `fail`:
 > `SG-MFASIGNIN-001`, `SG-VULNFINDINGS-001` and `SG-CONFIGCHECK-001`. Their
-> framework mappings are proposed, so they report operating results and never
-> pass a framework requirement until a person reviews the mapping. The
-> `SG-MFASIGNIN-001` mappings are also `supporting`: recorded sign-ins do not show
-> that MFA is enforced, so they never count toward a requirement.
+> framework mappings are `supporting`, so they report operating results but
+> [never count toward a requirement](reviews/OCSF_MAPPING_REVIEW.md).
 > `lake map --dry-run` lists the bindings that cannot be evaluated in
 > `unevaluable_safeguards`.
 

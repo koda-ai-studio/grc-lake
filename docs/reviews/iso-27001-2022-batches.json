@@ -2836,7 +2836,7 @@
         },
         {
           "batch_id": "iso-27001-2022-review-005",
-          "basis_sha256": "1abd081c8410136d2243033619dcc5361e08f7df5cb7e00d470dbf39600f6611",
+          "basis_sha256": "c232d6f0b413aeb5a05e3e898f3a6ab88df66083c109b29fe215af3e28a825d9",
           "requirements": [
             {
               "control_id": "ISO27001-A.8.20",
@@ -3739,30 +3739,6 @@
                   "rationale": null
                 },
                 {
-                  "safeguard_id": "SG-VULNFINDINGS-001",
-                  "role": "equivalent",
-                  "review_state": "proposed",
-                  "review_basis_sha256": "d87380a0d8467f5783b5871b8fbcf28e3f5bf7de8711d73b8aa7a7caa8c5da51",
-                  "operating_contract": {
-                    "objective": "For each asset the provider reports on, track whether any vulnerability finding is still open. An asset with no finding and no completed provider scan is not assessed, and a stale or incomplete scan cannot pass.",
-                    "evidence_requirement": "Vulnerability findings with an explicit open or resolved state, or a completed provider scan, linked to the affected asset. This does not establish scanner coverage, scan frequency, or remediation within a defined response time.",
-                    "evaluation_rule": "fail_when_open_violation_or_stale_evidence",
-                    "asset_types": [
-                      "host",
-                      "container_image",
-                      "repo",
-                      "service"
-                    ],
-                    "required_evidence_types": ["vulnerability.state"],
-                    "frequency": "continuous",
-                    "owner": "detection-engineering"
-                  },
-                  "mapping_source": null,
-                  "decision": null,
-                  "reviewer": null,
-                  "rationale": null
-                },
-                {
                   "safeguard_id": "SG-VULNSCANNING-001",
                   "role": "equivalent",
                   "review_state": "proposed",
@@ -3814,5 +3790,5 @@
       ]
     }
   ],
-  "sha256": "ce75759f90473dbac10236702815ab0e4299a392ecbee96dd22bb0527a616d60"
+  "sha256": "2adc5b5a8a49e0a10e647d0ac063a8f121edd0637e11837c41927e17e3d6f8e7"
 }

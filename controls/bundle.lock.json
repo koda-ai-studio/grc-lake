@@ -8,7 +8,7 @@
     "frameworks": "092dd43d622d05a126e284ece7e91fbf36fb42df331b4366179c0b6617a7056e",
     "controls": "155e570cffca31a963c8253e39f3bae856df17734e1019557bf57b3143b32900",
     "crosswalk": "4830ce108b1429945999795f87ce90ed9b4c9073a780e45c026f311309d3f06b",
-    "safeguards": "1c88335108dacf347b07d71a1450a7e4d594c83a9d22c5e1be64e6b69b8a694c"
+    "safeguards": "a2a12cbfbd590fcd45c987b1cf19d6c4cbfc3c1708a8c6aafe9ae32f9913f04a"
   },
   "framework_versions": [
     {
@@ -16170,5 +16170,5 @@
       "lifecycle_status": "active"
     }
   ],
-  "bundle_sha256": "da0f9ab207399adc57457110a74ef04d7882e498843bc515bb5ee537dc7b2096"
+  "bundle_sha256": "d0597decd1e24a00753a9593f883839f393845ecef1502af66234c24cea38d34"
 }

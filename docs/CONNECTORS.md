@@ -14,8 +14,9 @@ and security-finding flow, see
 
 Some connector verdicts bind to a broad safeguard and to a narrow one that
 declares a single evidence type. The narrow safeguard reports `pass` or `fail`;
-its framework mappings are proposed and need human review. `SG-MFASIGNIN-001`
-mappings are `supporting`: they add context but never count toward a requirement.
+its framework mappings are proposed and need human review. The `SG-MFASIGNIN-001`,
+`SG-VULNFINDINGS-001` and `SG-CONFIGCHECK-001` mappings are `supporting`: they add
+context but never count toward a requirement.
 
 | Safeguard               | Evidence type                           | Bound by                                                |
 | ----------------------- | --------------------------------------- | ------------------------------------------------------- |
