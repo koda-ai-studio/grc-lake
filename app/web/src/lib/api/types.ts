@@ -1699,6 +1699,7 @@ export interface RemediationTask {
   verification_history?: Array<{
     verified_at: string;
     verified_by: string;
+    finding_retested?: boolean;
     generation: { generation_id: string };
   }>;
 }

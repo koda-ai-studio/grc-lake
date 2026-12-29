@@ -22,7 +22,19 @@ ROLE_SENSITIVITY_CEILING: dict[str, str] = {
     "public_share": "public",
 }
 
-AUDITOR_REDACTED_FIELDS = frozenset({"owner", "asset_owner", "actor", "assignee", "note", "credentials"})
+AUDITOR_REDACTED_FIELDS = frozenset(
+    {
+        "owner",
+        "asset_owner",
+        "actor",
+        "assignee",
+        "note",
+        "credentials",
+        "initiated_by",
+        "decision_actor",
+        "reconciled_by",
+    }
+)
 
 
 def normalize_sensitivity(value: object, *, default: str = "internal") -> str:
@@ -59,9 +71,11 @@ def redact_payload(payload: object, *, role: str, ceiling: str | None = None) ->
         }
 
     redact_owner_fields = role in {"auditor", "public_share"}
+    # Auditors need the approver of a risk exception, but not of a workflow gate.
+    hidden = AUDITOR_REDACTED_FIELDS | {"approved_by"} if "awaiting_approval" in payload else AUDITOR_REDACTED_FIELDS
     out: dict[str, Any] = {}
     for key, value in payload.items():
-        if redact_owner_fields and key in AUDITOR_REDACTED_FIELDS:
+        if redact_owner_fields and key in hidden:
             out[key] = "[redacted]"
         else:
             out[key] = redact_payload(value, role=role, ceiling=ceiling)

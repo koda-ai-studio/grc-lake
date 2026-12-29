@@ -37,7 +37,8 @@ The **Findings to fix tasks** workflow template runs each time a sync brings in 
 evidence and controls are re-evaluated:
 
 1. **Retest.** `check.task_retests` checks open fix tasks against the latest evidence and
-   lists the ones ready to verify, with a reason for each one that is not.
+   lists the ones ready to verify, with a reason for each one that is not. A task opened from
+   a finding is ready only when the same record was collected again and passes.
 2. **Find.** `check.open_findings` lists failing evidence records that have no open task and
    are not already awaiting approval. One record can fail several controls; it stays one item.
 3. **Approve.** `gate.approval` pauses the run. In server mode, whoever started the run
@@ -65,7 +66,7 @@ list, and read fields as `{{item.asset_owner}}`:
 ```
 
 A run handles up to 25 items by default and 100 at most, and says when more are waiting. If
-one item fails, the others still run and the step is marked failed. Rejected findings are
+one item fails, or its receiver refuses the message, the others still run and the step is marked failed. Rejected findings are
 proposed again on the next run; dismiss a finding to stop that. Fix tasks need server mode.
 
 ## Headless agent verbs

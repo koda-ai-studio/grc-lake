@@ -184,7 +184,8 @@ never count toward a requirement.
 
 [OCSF presets, stores, and limits](docs/BRING_YOUR_OWN_LAKE.md#ocsf-events-in-the-common-control-framework) ·
 [Common control framework](docs/COMMON_CONTROL_FRAMEWORK.md) ·
-[OSCAL export](docs/OSCAL_EXPORT.md)
+[OSCAL export](docs/OSCAL_EXPORT.md) ·
+[OpenControl export](docs/OSCAL_EXPORT.md#opencontrol-export)
 
 ## Architecture
 

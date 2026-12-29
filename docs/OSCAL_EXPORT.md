@@ -168,3 +168,31 @@ coverage. This bundle does not contain lake evidence, assessment results, or an
 Assessment Plan, and does not change the existing single-document API exports.
 Validation covers OSCAL 1.2.3 schemas and offline reference integrity; it is not
 qualification against a particular third-party GRC product.
+
+## OpenControl export
+
+[OpenControl](https://open-control.org/philosophy/) keeps control documentation as
+YAML files in version control. To hand the reviewed mappings to tools that read
+that layout:
+
+```bash
+grc-lake opencontrol export --out build/opencontrol
+# Include this organization's mapping review decisions:
+grc-lake opencontrol export --lake ./lake --out build/org-opencontrol
+```
+
+| File                                    | Contents                                                                            |
+| --------------------------------------- | ----------------------------------------------------------------------------------- |
+| `opencontrol.yaml`                      | Index of the files below (schema 1.0.0)                                             |
+| `components/<safeguard>/component.yaml` | One safeguard and the requirements it has reviewed mappings to (schema 3.1.0)       |
+| `standards/<framework>.yaml`            | Every requirement GRC Lake catalogs for the framework, with its GRC Lake control ID |
+| `certifications/<framework>.yaml`       | The same requirement list, so a gap report shows what no component satisfies        |
+
+The rules match the OSCAL export: proposed and rejected mappings are never listed
+under `satisfies`, and safeguards that have no reviewed mapping are left out.
+`implementation_status` is omitted because a mapping does not show that anyone
+operates the control. The export contains no evidence or results. The output
+directory must be new or empty.
+
+`tests/test_opencontrol.py` validates the files against the
+[published schemas](https://github.com/opencontrol/schemas), which last changed in 2019. For new integrations, prefer OSCAL.

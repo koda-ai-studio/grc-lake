@@ -19,15 +19,18 @@ from typing import TYPE_CHECKING, Any
 from security_lakehouse.execution_mode import application_database_configured, evaluation_tenant_id
 from security_lakehouse.ledger import chain_lock
 from security_lakehouse.models import SEVERITY_SCORE
+from security_lakehouse.read_cache import DerivedCache, input_versions
 from security_lakehouse.timeutil import utc_now
 from security_lakehouse.tracking import list_events
-from security_lakehouse.violation_rows import violations_with_framework
+from security_lakehouse.violation_rows import VIOLATION_INPUTS, violations_with_framework
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 DEFAULT_ITEMS = 25
 MAX_ITEMS = 100
+
+_RECORDS: DerivedCache[list[dict[str, Any]]] = DerivedCache(max_entries=8, per_root=1)
 
 
 class WorkflowStepError(ValueError):
@@ -40,19 +43,33 @@ def _application_session(lake: Path) -> Iterator[tuple[Session, str]]:
     if not application_database_configured(root):
         raise WorkflowStepError("fix tasks need the server's application database")
     from security_lakehouse.db.base import create_engine_for, session_factory, session_scope
+    from security_lakehouse.db.models import Tenant
 
+    tenant_id = evaluation_tenant_id(lake)
     engine = create_engine_for(root)
     try:
         with session_scope(session_factory(engine)) as session:
-            yield session, evaluation_tenant_id(lake)
+            if session.get(Tenant, tenant_id) is None:
+                raise WorkflowStepError(
+                    "this server has no organization for the run; use the console, the API or --all-tenants"
+                )
+            yield session, tenant_id
     finally:
         engine.dispose()
 
 
 def _failing_records(lake: Path) -> list[dict[str, Any]]:
-    """Open violations grouped by failing evidence record, most severe first."""
+    """Open violations grouped by failing evidence record, most severe first.
+
+    Cached per input version, because a repeated step asks once for each item.
+    Callers must not modify the records.
+    """
     if not (lake / "silver/normalized_events.jsonl").is_file():
         raise WorkflowStepError("no evaluated evidence; sync a source and run an evaluation first")
+    return _RECORDS.get(lake, "failing", input_versions(lake, VIOLATION_INPUTS), lambda: _group_violations(lake))
+
+
+def _group_violations(lake: Path) -> list[dict[str, Any]]:
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     accounts: dict[str, set[str]] = {}
     for row in violations_with_framework(lake):
@@ -98,14 +115,9 @@ def _limit(params: dict[str, Any]) -> int:
 
 def _tasked_violations(lake: Path) -> set[str]:
     from security_lakehouse.db import remediation
-    from security_lakehouse.db.models import REMEDIATION_CLOSED
 
     with _application_session(lake) as (session, tenant_id):
-        return {
-            task.violation_id
-            for task in remediation.list_tasks(session, tenant_id=tenant_id)
-            if task.violation_id and task.status not in REMEDIATION_CLOSED
-        }
+        return {task.violation_id for task in remediation.open_tasks(session, tenant_id=tenant_id) if task.violation_id}
 
 
 def _triage_states(lake: Path) -> dict[str, str]:
@@ -147,7 +159,7 @@ def open_findings(lake: Path, params: dict[str, Any], *, awaiting: set[str]) -> 
         else:
             new.append(record)
     return {
-        "items": new[:limit],
+        "items": [dict(record) for record in new[:limit]],
         "count": len(new[:limit]),
         "new_count": len(new),
         "truncated": len(new) > limit,
@@ -185,16 +197,16 @@ def create_task(lake: Path, params: dict[str, Any], *, dry_run: bool = False, ac
         due_at = utc_now() + timedelta(days=days)
     preview = {"violation_id": violation_id, "control_id": finding["control_id"], "owner": owner, "title": title}
     if dry_run:
-        return {"dry_run": True, "would": f"open a fix task for {owner or 'no owner'}: {title}", **preview}
+        return {"dry_run": True, "would": f"open a fix task: {title}", **preview}
 
     from security_lakehouse.db import remediation
-    from security_lakehouse.db.models import REMEDIATION_CLOSED, REMEDIATION_PRIORITIES
+    from security_lakehouse.db.models import REMEDIATION_PRIORITIES
 
     # The lock covers lookup and insert, so two approvals cannot open the same task twice.
     with chain_lock(lake / "gold/workflow_tasks"), _application_session(lake) as (session, tenant_id):
-        for task in remediation.list_tasks(session, tenant_id=tenant_id):
-            if task.violation_id in finding["violation_ids"] and task.status not in REMEDIATION_CLOSED:
-                return {**preview, "created": False, "task_id": task.id, "reason": "an open task already exists"}
+        existing = remediation.open_tasks(session, tenant_id=tenant_id, violation_ids=finding["violation_ids"])
+        if existing:
+            return {**preview, "created": False, "task_id": existing[0].id, "reason": "an open task already exists"}
         task = remediation.create_task(
             session,
             tenant_id=tenant_id,
@@ -215,16 +227,11 @@ def task_retests(lake: Path, params: dict[str, Any], *, dry_run: bool = False) -
     limit = _limit(params)
     with _application_session(lake) as (session, tenant_id):
         from security_lakehouse.db import remediation
-        from security_lakehouse.db.models import REMEDIATION_CLOSED
         from security_lakehouse.remediation_verification import RetestUnavailable, retest_tasks
 
-        tasks = [
-            task
-            for task in reversed(remediation.list_tasks(session, tenant_id=tenant_id))
-            if task.control_id and task.status not in REMEDIATION_CLOSED
-        ]
+        tasks = [task for task in remediation.open_tasks(session, tenant_id=tenant_id) if task.control_id]
         try:
-            results = retest_tasks(lake, tasks[:limit], tenant_id=tenant_id) if tasks else []
+            results = retest_tasks(lake, tasks, tenant_id=tenant_id) if tasks else []
         except RetestUnavailable as exc:
             raise WorkflowStepError(str(exc)) from exc
         ready, not_ready = [], []
@@ -241,12 +248,12 @@ def task_retests(lake: Path, params: dict[str, Any], *, dry_run: bool = False) -
             else:
                 not_ready.append({**row, "reason": reason})
     return {
-        "items": ready,
-        "not_ready": not_ready,
+        "items": ready[:limit],
+        "not_ready": not_ready[:limit],
         "open_task_count": len(tasks),
         "ready_count": len(ready),
         "not_ready_count": len(not_ready),
-        "truncated": len(tasks) > limit,
+        "truncated": max(len(ready), len(not_ready)) > limit,
         "passed": bool(ready),
     }
 

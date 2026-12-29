@@ -207,3 +207,12 @@ test.describe("connectors workflow", () => {
     });
   });
 });
+
+test("the source list fills the page before it asks for paging", async ({
+  page,
+}) => {
+  await page.goto("/console/connectors/");
+  await expect(
+    page.getByRole("main").getByRole("button", { name: /^Open / }),
+  ).toHaveCount(12);
+});
