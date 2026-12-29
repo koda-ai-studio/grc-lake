@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from security_lakehouse.assessment import build_current_posture
+from security_lakehouse.current_results import current_control_tests
 from security_lakehouse.data_policy import redact_payload
 from security_lakehouse.io import read_jsonl
 
@@ -139,7 +140,7 @@ def load_redacted_posture(lake_dir: str | Path, *, role: str) -> dict[str, Any]:
 
 def load_evidence_gaps(lake_dir: str | Path, *, role: str) -> list[dict[str, Any]]:
     """Return controls with missing, stale, or expired evidence."""
-    rows = read_jsonl(Path(lake_dir) / "gold" / "control_tests.jsonl", missing_ok=True)
+    rows = current_control_tests(lake_dir)
     gaps: list[dict[str, Any]] = []
     for row in rows:
         missing = row.get("missing_evidence_types") or []

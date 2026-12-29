@@ -12,13 +12,13 @@ from sqlalchemy.orm import Session
 from security_lakehouse import trust_share
 from security_lakehouse.assessment import _iter_snapshots, build_current_posture
 from security_lakehouse.catalog import load_control_catalog
+from security_lakehouse.current_results import iter_current_control_tests
 from security_lakehouse.db import agent_runs as agent_runs_db
 from security_lakehouse.db import policy_acknowledgments as policy_acknowledgment_db
 from security_lakehouse.db import remediation
 from security_lakehouse.db import vendor_assessments as vendor_assessment_db
 from security_lakehouse.generations import generation_reader
 from security_lakehouse.ingestion_status import build_ingestion_status
-from security_lakehouse.io import iter_jsonl
 from security_lakehouse.readiness_coverage import FRAMEWORK_READY_MIN_COVERAGE_PCT, readiness_coverage
 from security_lakehouse.services import access_reviews as access_review_services
 
@@ -231,7 +231,7 @@ def _vendor_risk_summary(session: Session, *, tenant_id: str) -> dict[str, Any]:
 
 def _control_test_counts(lake: Path) -> dict[str, int]:
     counts = {"passing": 0, "failing": 0, "total": 0}
-    for row in iter_jsonl(lake / "gold" / "control_tests.jsonl", missing_ok=True):
+    for row in iter_current_control_tests(lake):
         result = str(row.get("result", "")).lower()
         counts["total"] += 1
         counts["passing"] += result in {"pass", "ready"}

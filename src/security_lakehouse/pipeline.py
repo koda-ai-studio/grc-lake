@@ -248,12 +248,9 @@ def _write_generation(
 
     write_json(out / "catalog" / "control_map.json", {"controls": list(control_map.values())})
     write_json(out / "catalog" / "bundle.json", bundle_summary(catalog_path=out / "catalog" / "control_map.json"))
-    evidence_freshness_rows = build_evidence_freshness(silver_rows, now=evaluated_at)
-    stale_controls = stale_control_ids(
-        evidence_freshness_rows,
-        required_types={key: list(value.get("required_evidence_types") or []) for key, value in control_map.items()},
+    evidence_freshness_rows, control_rows, control_test_rows = evaluate_controls(
+        silver_rows, control_map, now=evaluated_at
     )
-    control_rows = _build_control_rows(silver_rows, control_map, stale_controls)
     # Applicability join: each asset_type -> the controls that declare it, so the
     # gold asset rows answer "which controls apply to this asset?".
     applicability: dict[str, list[str]] = defaultdict(list)
@@ -265,7 +262,6 @@ def _write_generation(
         {k: sorted(v) for k, v in applicability.items()},
         asset_names_from_raw(raw_rows),
     )
-    control_test_rows = build_control_tests(silver_rows, control_rows, now=evaluated_at, control_catalog=control_map)
     metrics = _build_metrics(silver_rows, control_rows, asset_rows)
     metrics.update(_build_freshness_metrics(evidence_freshness_rows))
     metrics.update(_build_control_test_metrics(control_test_rows))
@@ -645,6 +641,19 @@ def _evidence_ref(row: dict[str, Any], evidence: dict[str, Any], raw_sha256: str
     if event_id:
         return f"trustops://bronze/{source}/{event_id}"
     return f"trustops://bronze/{source}/{raw_sha256}"
+
+
+def evaluate_controls(
+    silver_rows: list[dict[str, Any]], control_map: dict[str, dict[str, Any]], *, now: datetime
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return the evidence freshness, control posture and control test rows as they stand at ``now``."""
+    freshness = build_evidence_freshness(silver_rows, now=now)
+    stale_controls = stale_control_ids(
+        freshness,
+        required_types={key: list(value.get("required_evidence_types") or []) for key, value in control_map.items()},
+    )
+    control_rows = _build_control_rows(silver_rows, control_map, stale_controls)
+    return freshness, control_rows, build_control_tests(silver_rows, control_rows, now=now, control_catalog=control_map)
 
 
 def _build_control_rows(

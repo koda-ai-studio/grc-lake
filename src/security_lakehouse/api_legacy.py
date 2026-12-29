@@ -31,6 +31,7 @@ from security_lakehouse.connector_state import (
     run_discovery,
     run_probe,
 )
+from security_lakehouse.current_results import current_control_posture, current_control_tests
 from security_lakehouse.framework_detail import build_framework_detail
 from security_lakehouse.framework_provenance import build_framework_view
 from security_lakehouse.generations import generation_reader
@@ -127,14 +128,14 @@ def handle_get(
         return HTTPStatus.OK, {"count": len(violations), "violations": violations}
     if path == "/api/controls":
         control_id = _first(query, "control_id")
-        controls = read_jsonl(lake / "gold" / "control_posture.jsonl", base_dir=lake)
+        controls = current_control_posture(lake, missing_ok=False)
         if control_id:
             controls = [row for row in controls if row["control_id"] == control_id]
         return HTTPStatus.OK, {"controls": controls}
     if path == "/api/control-tests":
         result = _first(query, "result")
         control_id = _first(query, "control_id")
-        rows = read_jsonl(lake / "gold" / "control_tests.jsonl", base_dir=lake)
+        rows = current_control_tests(lake, missing_ok=False)
         if result:
             rows = [row for row in rows if row["result"] == result]
         if control_id:

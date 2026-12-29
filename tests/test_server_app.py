@@ -7,6 +7,7 @@ the same envelope as the zero-dependency stdlib server.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
 
@@ -67,7 +68,10 @@ def test_server_mode_collection_controls(client: TestClient) -> None:
     assert body["data"][0]["control_id"] == "SOC2-CC6.1"
 
 
-def test_server_mode_filters_list_and_scalar_fields(client: TestClient) -> None:
+def test_server_mode_filters_list_and_scalar_fields(client: TestClient, monkeypatch) -> None:
+    from security_lakehouse import current_results
+
+    monkeypatch.setattr(current_results, "_utcnow", lambda: datetime(2026, 5, 22, 13, 1, tzinfo=UTC))
     resp = client.get("/api/v1/evidence", params={"control_ids": "SOC2-CC6.1"})
     assert resp.json()["meta"]["count"] == 1
     assert resp.json()["data"][0]["event_id"] == "evt-001"

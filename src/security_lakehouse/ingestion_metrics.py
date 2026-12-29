@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from security_lakehouse.connectors import load_connector_catalog
-from security_lakehouse.io import jsonl_field_counts, read_jsonl
+from security_lakehouse.current_results import current_control_tests, reevaluation_time
+from security_lakehouse.io import jsonl_field_counts
 from security_lakehouse.jsontypes import JsonObject
 from security_lakehouse.read_cache import DerivedCache, input_versions
 
@@ -36,13 +37,16 @@ def build_eval_accuracy(lake_dir: str | Path) -> JsonObject:
     lake = Path(lake_dir)
     return dict(
         _DERIVED.get(
-            lake, "eval_accuracy", input_versions(lake, (_CONTROL_TESTS, _SILVER)), lambda: _eval_accuracy(lake)
+            lake,
+            "eval_accuracy",
+            (input_versions(lake, (_CONTROL_TESTS, _SILVER)), reevaluation_time(lake)),
+            lambda: _eval_accuracy(lake),
         )
     )
 
 
 def _eval_accuracy(lake: Path) -> JsonObject:
-    rows = read_jsonl(lake / _CONTROL_TESTS, missing_ok=True, base_dir=lake)
+    rows = current_control_tests(lake)
     passing = sum(1 for row in rows if str(row.get("result", "")).lower() in _PASS_RESULTS)
     failing = sum(1 for row in rows if str(row.get("result", "")).lower() in _FAIL_RESULTS)
     warning = sum(1 for row in rows if str(row.get("result", "")).lower() in _WARN_RESULTS)

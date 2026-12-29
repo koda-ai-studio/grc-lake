@@ -24,7 +24,7 @@ from security_lakehouse.ccf_requirement_results import (
     load_assessment_summary,
     requirement_results_from,
 )
-from security_lakehouse.current_results import reevaluation_time
+from security_lakehouse.current_results import current_control_posture, current_control_tests, reevaluation_time
 from security_lakehouse.domain_identity import source_asset_key
 from security_lakehouse.event_status import FAIL_STATUSES, normalize_event_status
 from security_lakehouse.evidence_freshness import refresh_record
@@ -155,18 +155,36 @@ def validate_bounds(
         raise ValueError("invalid graph bounds or view")
 
 
+def _control_results(posture: Mapping[str, Any], test: Mapping[str, Any]) -> dict[str, Any]:
+    """Control node fields taken from its posture row and its control test row."""
+    return {
+        # The control test is the verdict the Controls page shows; posture alone
+        # reports missing evidence as stale.
+        "status": test.get("result") or posture.get("status", "not_evaluated"),
+        "posture_status": posture.get("status", "not_evaluated"),
+        "missing_evidence_types": sorted(test.get("missing_evidence_types") or []),
+        "stale_evidence_types": sorted(
+            {*(test.get("stale_evidence_types") or []), *(test.get("expired_evidence_types") or [])}
+        ),
+        "rule_reasons": list(posture.get("rule_reasons") or []),
+    }
+
+
 def _with_current_results(lake: Path, result: dict[str, Any]) -> dict[str, Any]:
     """Bring the statuses of one returned slice up to date; statuses never shape the walk or its order."""
     moment = reevaluation_time(lake)
     assessment = load_assessment_summary(lake) if moment is not None else {}
     requirements = requirement_results_from(assessment)
     safeguards = {"safeguard:" + row["safeguard_id"]: row["status"] for row in assessment.get("safeguards", [])}
+    posture = {r["control_id"]: r for r in current_control_posture(lake)} if moment is not None else {}
+    tests = {r["control_id"]: r for r in current_control_tests(lake)} if moment is not None else {}
     for row in result["nodes"]:
         slo_minutes = row.pop("freshness_slo_minutes", None)
         if moment is None:
             continue
         if row["kind"] == "control":
             row.update(ccf_result_fields(requirements, row["label"]))
+            row.update(_control_results(posture.get(row["label"], {}), tests.get(row["label"], {})))
         elif row["kind"] == "safeguard":
             row["status"] = safeguards.get(row["id"], "not_evaluated")
         elif row["kind"] == "evidence_type":
@@ -223,9 +241,6 @@ def _build_model(
         fid = str(row.get("framework_id") or "")
         node("framework", "framework:" + fid, frameworks.get(fid, {}).get("name", fid), framework_id=fid)
         evaluated = posture.get(cid, {})
-        # The control test is the verdict the Controls page shows; posture alone
-        # reports missing evidence as stale.
-        tested = tests.get(cid, {})
         node(
             "control",
             "control:" + cid,
@@ -233,14 +248,8 @@ def _build_model(
             subtitle=row.get("title"),
             framework_id=fid,
             owner=row.get("owner"),
-            status=tested.get("result") or evaluated.get("status", "not_evaluated"),
-            posture_status=evaluated.get("status", "not_evaluated"),
-            missing_evidence_types=sorted(tested.get("missing_evidence_types") or []),
-            stale_evidence_types=sorted(
-                {*(tested.get("stale_evidence_types") or []), *(tested.get("expired_evidence_types") or [])}
-            ),
+            **_control_results(evaluated, tests.get(cid, {})),
             risk_score=evaluated.get("risk_score"),
-            rule_reasons=list(evaluated.get("rule_reasons") or []),
             evaluation_rule=evaluated.get("evaluation_rule"),
             open_event_count=evaluated.get("open_event_count"),
             **ccf_result_fields(requirements, cid),

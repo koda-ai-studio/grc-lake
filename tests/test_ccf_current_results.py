@@ -6,17 +6,22 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from security_lakehouse import api_v1, assessment, current_results, pipeline
+from security_lakehouse import api_legacy, api_v1, assessment, current_results, io, pipeline
+from security_lakehouse.agents.tools import load_evidence_gaps
+from security_lakehouse.audit_readiness import _control_test_counts
 from security_lakehouse.cli import main
 from security_lakehouse.evidence_freshness import build_evidence_freshness, refresh_record
 from security_lakehouse.framework_detail import build_framework_detail
 from security_lakehouse.framework_report import build_framework_report
 from security_lakehouse.generations import active_generation, verify_generation
 from security_lakehouse.graph import build_compliance_graph, build_repository_graph
+from security_lakehouse.ingestion_metrics import build_eval_accuracy
 from security_lakehouse.investigation_graph import investigation_graph
-from security_lakehouse.io import write_jsonl
+from security_lakehouse.io import read_jsonl, write_jsonl
 from security_lakehouse.oscal import build_assessment_results
+from security_lakehouse.programs import load_program_catalog
 from security_lakehouse.server_app import _public_trust_summary
+from security_lakehouse.workflows import _check_control_pass
 
 CONTROL = "NIST-800-53-AC-10"
 SAFEGUARD = "SG-NIST53-AC-10"
@@ -112,6 +117,44 @@ def views(lake, capsys):
     }
 
 
+def control_views(lake, capsys):
+    """One control's status, and its test result, as every live view reports them."""
+    capsys.readouterr()
+    assert main(["assessment", "tests", "--lake", str(lake)]) == 0
+    cli = json.loads(capsys.readouterr().out)["control_tests"]
+    detail = _only(build_framework_detail(FRAMEWORK, lake)["controls"], control_id=CONTROL)
+    graph = _only(build_compliance_graph(lake)["nodes"], id="control:" + CONTROL)
+    investigation = _only(investigation_graph(lake, root="control:" + CONTROL)["nodes"], id="control:" + CONTROL)
+    legacy_controls = api_legacy.handle_get("/api/controls", {}, lake)[1]["controls"]
+    legacy_tests = api_legacy.handle_get("/api/control-tests", {}, lake)[1]["control_tests"]
+    findings = build_assessment_results(lake)["assessment-results"]["results"][0]["findings"]
+    (title,) = [row["title"] for row in findings if row["title"].startswith(CONTROL + " ")]
+    statuses = {
+        "controls": _only(_get(lake, "/api/v1/controls"), control_id=CONTROL)["status"],
+        "legacy controls": _only(legacy_controls, control_id=CONTROL)["status"],
+        "framework detail": detail["posture"]["status"],
+        "graph": graph["posture_status"],
+        "investigation": investigation["posture_status"],
+        "oscal": title.rsplit(" ", 1)[-1],
+    }
+    counts, accuracy = _control_test_counts(lake), build_eval_accuracy(lake)
+    results = {
+        "control tests": _only(_get(lake, "/api/v1/control-tests"), control_id=CONTROL)["result"],
+        "filtered": _get(lake, "/api/v1/control-tests", control_id=CONTROL)[0]["result"],
+        "sorted": _only(_get(lake, "/api/v1/control-tests", sort="control_id"), control_id=CONTROL)["result"],
+        "legacy tests": _only(legacy_tests, control_id=CONTROL)["result"],
+        "framework detail": detail["test"]["result"],
+        "graph": graph["status"],
+        "investigation": investigation["status"],
+        "workflow check": _check_control_pass(lake, {"control_id": CONTROL})["result"],
+        "cli": _only(cli, control_id=CONTROL)["result"],
+        "audit readiness": "pass" if counts["passing"] == 1 else "needs_evidence",
+        "accuracy": "pass" if accuracy["passing"] == 1 else "needs_evidence",
+        "agent gaps": "needs_evidence" if load_evidence_gaps(lake, role="admin") else "pass",
+    }
+    return statuses, results
+
+
 def test_every_view_reports_stale_once_evidence_expires_without_a_pipeline_run(evaluate, capsys):
     lake = evaluate([record()])
     sealed = json.loads((lake / "gold/ccf_assessment.json").read_text())
@@ -131,6 +174,76 @@ def test_every_view_reports_stale_once_evidence_expires_without_a_pipeline_run(e
 def test_every_view_still_passes_while_evidence_is_current(evaluate, capsys):
     lake = evaluate([record(days_old=300)])
     assert set(views(lake, capsys).values()) == {"pass"}
+
+
+def test_control_statuses_and_test_results_expire_without_a_pipeline_run(evaluate, capsys):
+    lake = evaluate([record()])
+    assert _only(read_jsonl(lake / "gold/control_posture.jsonl"), control_id=CONTROL)["status"] == "pass"
+    assert _only(read_jsonl(lake / "gold/control_tests.jsonl"), control_id=CONTROL)["result"] == "pass"
+    generation = active_generation(lake)
+
+    statuses, results = control_views(lake, capsys)
+    assert statuses == dict.fromkeys(statuses, "stale")
+    assert results == dict.fromkeys(results, "needs_evidence")
+
+    test = _only(_get(lake, "/api/v1/control-tests"), control_id=CONTROL)
+    assert (test["freshness_status"], test["status"]) == ("stale", "collecting")
+    node = _only(investigation_graph(lake, root="control:" + CONTROL)["nodes"], id="control:" + CONTROL)
+    full = _only(build_compliance_graph(lake)["nodes"], id="control:" + CONTROL)
+    fields = ("stale_evidence_types", "missing_evidence_types")
+    assert [node[key] for key in fields] == [full[key] for key in fields]
+    assert active_generation(lake) == generation
+    verify_generation(generation)
+
+
+@pytest.mark.parametrize(
+    "rows", [[record(days_old=300)], [record("old", days_old=370), record("new", days_old=100)]], ids=["one", "newer"]
+)
+def test_control_results_still_pass_while_current_evidence_supports_them(evaluate, capsys, rows):
+    statuses, results = control_views(evaluate(rows), capsys)
+    assert set(statuses.values()) | set(results.values()) == {"pass"}
+
+
+def test_reevaluated_control_rows_equal_a_run_at_that_time(evaluate, monkeypatch):
+    rows = [
+        record("old", days_old=370),
+        record("new", days_old=100, asset="role-2"),
+        record("open", days_old=370, asset="role-3", controls=["NIST-800-53-AC-11"], safeguard_ids=[], status="fail"),
+        record(
+            "cloud", days_old=12, source="aws", event_type="cloud.config", safeguard_ids=[], controls=["SOC2-CC7.1"]
+        ),
+        record("other", days_old=12, event_type="cloud.config", safeguard_ids=[], controls=["SOC2-CC6.1"]),
+    ]
+    lake = evaluate(rows)
+    moment = current_results.reevaluation_time(lake)
+    reevaluated = [current_results.current_control_posture(lake), current_results.current_control_tests(lake)]
+    rerun = evaluate(rows, days_ago=(NOW - moment) / DAY)
+    expected = [read_jsonl(rerun / f"gold/{name}.jsonl") for name in ("control_posture", "control_tests")]
+    assert reevaluated == expected
+
+
+def test_a_failed_control_stays_failed_after_its_evidence_expires(evaluate):
+    lake = evaluate([record(status="fail")])
+    assert _only(_get(lake, "/api/v1/controls"), control_id=CONTROL)["status"] == "fail"
+    assert _only(_get(lake, "/api/v1/control-tests"), control_id=CONTROL)["result"] == "fail"
+
+
+def test_control_test_pages_and_filters_use_the_reevaluated_rows(evaluate):
+    others = ["NIST-800-53-AC-11", "NIST-800-53-AC-12"]
+    lake = evaluate([record(), *(record(c, days_old=100, controls=[c], safeguard_ids=[]) for c in others)])
+    rows = _get(lake, "/api/v1/control-tests")
+    paged = [_get(lake, "/api/v1/control-tests", limit="1", offset=str(n))[0] for n in range(3)]
+    assert paged == rows
+    assert _get(lake, "/api/v1/control-tests", result="pass") == [row for row in rows if row["result"] == "pass"]
+    assert CONTROL not in {row["control_id"] for row in _get(lake, "/api/v1/control-tests", result="pass")}
+
+
+def test_program_tests_and_stored_freshness_share_one_default_limit():
+    """Stored records decide when controls are judged again, so a program limit of its own would be missed."""
+    (stored,) = build_evidence_freshness([{**record(), "event_type": "cloud.config"}], connectors={})
+    assert {program["default_freshness_days"] * 24 * 60 for program in load_program_catalog()["programs"]} == {
+        stored["freshness_slo_minutes"]
+    }
 
 
 def test_a_newer_current_record_keeps_the_pass_after_an_older_one_expires(evaluate, capsys):
@@ -193,6 +306,8 @@ def test_frozen_reads_keep_the_result_of_their_own_time(evaluate, monkeypatch):
 
 def test_reads_reuse_one_evaluation_until_evidence_changes_status(evaluate, monkeypatch):
     lake = evaluate([record("old", days_old=370), record("new", days_old=360)])
+    # Identify files by content throughout: a slow run would otherwise cross into stat identity and evaluate once more.
+    monkeypatch.setattr(io, "_RACY_TIMESTAMP_WINDOW_NS", 10**18)
     clock = {"now": NOW}
     monkeypatch.setattr(current_results, "_utcnow", lambda: clock["now"])
     moments = []
@@ -231,7 +346,9 @@ def test_a_replaced_evaluation_leaves_no_file_behind(evaluate):
 def test_a_lake_without_its_catalogs_withholds_expired_passes(evaluate, tmp_path):
     lake = evaluate([record()])
     copy = tmp_path / "older"
-    for relative in ("gold/ccf_assessment.json", "gold/evidence_freshness.jsonl", "silver/normalized_events.jsonl"):
+    gold = [f"gold/{name}" for name in ("ccf_assessment.json", "evidence_freshness.jsonl")]
+    gold += ["gold/control_posture.jsonl", "gold/control_tests.jsonl"]
+    for relative in (*gold, "silver/normalized_events.jsonl"):
         (copy / relative).parent.mkdir(parents=True, exist_ok=True)
         (copy / relative).write_bytes((lake / relative).read_bytes())
     requirement = _only(_get(copy, "/api/v1/ccf/assessment")["requirements"], control_id=CONTROL)
@@ -239,6 +356,12 @@ def test_a_lake_without_its_catalogs_withholds_expired_passes(evaluate, tmp_path
     (row,) = _get(copy, "/api/v1/ccf/asset-results", safeguard_id=SAFEGUARD)
     assert row["status"] == "not_evaluated"
     assert "run the pipeline" in row["reasons"][-1]
+    control = _only(_get(copy, "/api/v1/controls"), control_id=CONTROL)
+    assert control["status"] == "not_evaluated"
+    assert "run the pipeline" in control["rule_reasons"][-1]
+    test = _only(_get(copy, "/api/v1/control-tests"), control_id=CONTROL)
+    assert (test["result"], test["status"]) == ("needs_evidence", "collecting")
+    assert "run the pipeline" in test["next_action"]
 
 
 def test_oscal_findings_get_new_identities_when_expiry_changes_them(evaluate, monkeypatch):

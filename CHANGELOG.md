@@ -5,6 +5,8 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Stop showing a control or control test as passing once its evidence has expired, without waiting for the next pipeline run. The API, console, graphs, audit readiness counts, evaluation accuracy, workflow control checks, agent evidence gaps, `assessment tests` and live OSCAL export now re-evaluate control results when evidence changes status, as framework results already do.
+
 ## 0.3.28 - 2026-12-29
 
 - Read findings from OCSF 1.3 to 1.10, which list `resources` instead of one `resource`, with the `ocsf/compliance_finding_1_3` and `ocsf/vulnerability_finding_1_3` presets. A finding on several resources becomes evidence for each one through the new `source.expand` mapping option. Add `ocsf/user_management` and `ocsf/role_management` for the classes that replace Account Change in OCSF 1.9.

@@ -81,6 +81,7 @@ from urllib.parse import urlsplit
 
 from security_lakehouse import netguard
 from security_lakehouse.assessment import SnapshotWrittenHook, write_assessment_snapshot
+from security_lakehouse.current_results import current_control_tests
 from security_lakehouse.execution_mode import in_server_mode, server_tenant_id
 from security_lakehouse.io import append_jsonl, canonical_sha256, read_jsonl
 from security_lakehouse.ledger import chain_lock
@@ -162,7 +163,7 @@ def _check_control_pass(lake: Path, params: dict[str, Any], *, dry_run: bool = F
     tests = lake / "gold" / "control_tests.jsonl"
     if not tests.is_file():
         return {"control_id": control_id, "passed": False, "reason": "no control_tests.jsonl"}
-    rows = [r for r in read_jsonl(tests) if r.get("control_id") == control_id]
+    rows = [r for r in current_control_tests(lake) if r.get("control_id") == control_id]
     if not rows:
         return {"control_id": control_id, "passed": False, "reason": "control not found"}
     rows.sort(key=lambda r: instant_sort_key(r.get("evaluated_at")), reverse=True)
