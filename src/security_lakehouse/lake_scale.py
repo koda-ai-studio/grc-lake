@@ -3,18 +3,38 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from security_lakehouse.execution_mode import in_server_mode
 from security_lakehouse.io import read_json, write_json
 from security_lakehouse.read_cache import DerivedCache, input_versions
 from security_lakehouse.runtime_environment import runtime_env
 
 WAREHOUSE_ROW_THRESHOLD = 100_000
+MAX_EVALUATION_EVENTS = 10_000_000
 DEFAULT_SYNC_SCHEDULE = "every 15m"
 DEFAULT_EVAL_SCHEDULE = "every 6h"
 LAKE_SCALE_FILE = ("gold", "lake_scale.json")
+
+
+def evaluation_event_limit() -> int:
+    """Events one evaluation accepts, set by the operator from the memory the process has."""
+    configured = runtime_env().get("GRC_LAKE_EVALUATION_EVENTS")
+    if configured is None:
+        return WAREHOUSE_ROW_THRESHOLD
+    try:
+        value = int(configured)
+    except ValueError:
+        value = 0
+    if 1 <= value <= MAX_EVALUATION_EVENTS:
+        return value
+    logging.getLogger(__name__).warning(
+        "GRC_LAKE_EVALUATION_EVENTS must be between 1 and %d; using %d", MAX_EVALUATION_EVENTS, WAREHOUSE_ROW_THRESHOLD
+    )
+    return WAREHOUSE_ROW_THRESHOLD
 
 
 def warehouse_sink_configured(env: Mapping[str, str] | None = None) -> bool:
@@ -114,10 +134,11 @@ def resolve_materialize_strategy(
     raw_count = raw_row_count(raw) if raw.is_file() else silver
     event_count = max(silver, raw_count)
     sink = warehouse_sink_configured(runtime)
+    limit = evaluation_event_limit()
 
     if force_local:
         mode = "local_incremental" if _incremental_ready(lake_path) else "local_full"
-    elif event_count >= WAREHOUSE_ROW_THRESHOLD:
+    elif event_count >= limit:
         mode = "warehouse" if sink else "warehouse_required"
     elif _incremental_ready(lake_path):
         mode = "local_incremental"
@@ -129,9 +150,9 @@ def resolve_materialize_strategy(
         "execution_backend": "local_python",
         "event_count": event_count,
         "silver_count": silver,
-        "warehouse_row_threshold": WAREHOUSE_ROW_THRESHOLD,
+        "warehouse_row_threshold": limit,
         "warehouse_sink_configured": sink,
-        "recommendation": _recommendation(mode, sink),
+        "recommendation": _recommendation(mode, limit),
     }
 
 
@@ -152,12 +173,14 @@ def _incremental_ready(lake: Path) -> bool:
     return (lake / "manifest.json").is_file() and (lake / "silver" / "normalized_events.jsonl").is_file()
 
 
-def _recommendation(mode: str, sink: bool) -> str:
+def _recommendation(mode: str, limit: int) -> str:
     if mode == "warehouse_required":
-        return (
-            "Configure a Snowflake, ClickHouse, or DuckDB evidence sink; "
-            "local full rebuild is disabled above 100k events."
+        advice = (
+            f"Evaluation is limited to fewer than {limit:,} events. An operator can raise GRC_LAKE_EVALUATION_EVENTS"
         )
+        if in_server_mode():
+            return f"{advice} after checking the memory available to the worker."
+        return f"{advice}, or configure a Snowflake, ClickHouse, or DuckDB evidence sink."
     if mode == "warehouse":
         return "Local evaluation followed by warehouse export; the sink does not remove local memory limits."
     if mode == "local_incremental":

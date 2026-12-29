@@ -19,7 +19,6 @@ from security_lakehouse.jsontypes import JsonObject
 from security_lakehouse.lake_scale import (
     DEFAULT_EVAL_SCHEDULE,
     DEFAULT_SYNC_SCHEDULE,
-    WAREHOUSE_ROW_THRESHOLD,
     lake_eval_schedule,
     resolve_materialize_strategy,
 )
@@ -105,7 +104,6 @@ def build_ingestion_status(lake_dir: str | Path) -> JsonObject:
             "eval_schedule": lake_eval_schedule(lake),
             "default_sync_schedule": DEFAULT_SYNC_SCHEDULE,
             "default_eval_schedule": DEFAULT_EVAL_SCHEDULE,
-            "warehouse_row_threshold": WAREHOUSE_ROW_THRESHOLD,
             "latest_eval": _latest_eval_run(lake),
             **eval_schedule_status(lake),
             "manifest": _manifest_summary(lake),
@@ -364,7 +362,7 @@ def _recommended_actions(
             {
                 "priority": "p0",
                 "action": "configure_warehouse_sink",
-                "reason": str(scale.get("recommendation") or "Warehouse sink required above 100k events."),
+                "reason": str(scale.get("recommendation") or "The lake is above the evaluation event limit."),
             }
         )
     if silent_count:

@@ -202,7 +202,7 @@ def test_missing_staged_posture_cannot_be_published(tmp_path, monkeypatch):
     lake = tmp_path / "lake"
     pipeline.run_pipeline(RAW, lake)
     previous = active_generation(lake)
-    monkeypatch.setattr("security_lakehouse.assessment.write_current_posture", lambda *args: None)
+    monkeypatch.setattr("security_lakehouse.assessment.write_current_posture", lambda *args, **kwargs: None)
     with pytest.raises(ValueError, match="missing required"):
         pipeline.run_pipeline(RAW, lake)
     assert active_generation(lake) == previous
