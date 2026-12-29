@@ -10,7 +10,7 @@ recorded, and how the result shows up in coverage.
 ## Family evidence contract candidates
 
 The [review worksheet](reviews/family-contract-candidates.csv) pairs each
-untyped definition with one candidate asset class and two proposed evidence
+remaining untyped definition with one candidate asset class and two proposed evidence
 types. Both records would have to cover the same asset in the same source
 account. The names describe requested evidence. They do not establish that a
 collector produces it. The application never loads this worksheet.
@@ -34,6 +34,22 @@ collector produces it. The application never loads this worksheet.
 
 The worksheet supplies no decisions. Until a contract is adopted, bindings to
 these definitions remain `not_evaluated`.
+
+### SOC 2 contract drafts
+
+The [SOC 2 drafts](reviews/soc2-contract-drafts.json) replace the worksheet rows for
+10 safeguards. Together they hold back 17 of the 26 SOC 2 requirements that are
+reviewed but cannot be evaluated. Each draft names the evidence, the requirement
+each record answers and the questions a reviewer has to settle. The file also lists
+the other seven safeguards behind the 26 requirements, and why a contract alone
+would not be enough for them.
+
+These are drafts, not decisions, and the application never loads them.
+`tests/test_soc2_contract_drafts.py` runs imported records through the pipeline
+under the drafted contracts: complete records pass, and missing, unrelated, stale
+or unevaluated records do not. The tests treat the existing mappings as still
+approved. Adoption would need a new independent review of each one, and the
+`adoption_limits` in the file still apply.
 
 ## Pending SOC 2 and ISO review
 
