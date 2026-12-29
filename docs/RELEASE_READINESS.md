@@ -67,7 +67,14 @@ Results can change after upgrading, because imported evidence now expires by typ
 Known limits: a control's own test result still changes only with a pipeline run, so
 `status: pass` can appear next to `ccf_status: stale`. The first framework read after
 evidence changes status re-evaluates the lake; a local synthetic check took 2.3 seconds
-for 10,000 records.
+for 10,000 records. **Test connection** contacts AWS, Azure, GCP, GitHub, Snowflake,
+ClickHouse, S3, SIEM and runtime gateway sources. For any other connector, including
+Databricks, BigQuery and Iceberg / Parquet, it checks only the configuration, and the
+console says so.
+
+Local checks on the combined source: 8,647 Python tests passed in eight parts with none
+failing, along with lint, types, catalog, documentation, Helm and wheel checks. The
+dependency audits passed with one recorded exception, CVE-2026-137940.
 
 A bounded in-place upgrade from 0.3.27 source to commit `950c88d1`, taken before the
 expired-evidence change and the final audit fixes, kept 59 synthetic

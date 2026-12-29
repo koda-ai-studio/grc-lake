@@ -34,8 +34,9 @@ See the [deployment and lake compatibility matrix](DEPLOYMENT.md#deployment-and-
 
 Without `mapping`/`mappings`, the Snowflake, Databricks, and ClickHouse readers
 behave exactly as before. With a mapping, they read only the mapped tables, and
-**Test connection** reads one row from each mapped table instead of the GRC Lake
-views.
+for Snowflake and ClickHouse **Test connection** reads one row from each mapped table
+instead of the GRC Lake views. For Databricks, BigQuery and Iceberg / Parquet it checks
+only the configuration; the first sync is the first read.
 
 ## Quick start
 
