@@ -6,15 +6,15 @@ have different contracts; see the [deployment and lake compatibility matrix](DEP
 
 ## Read-only source matrix
 
-| Source                           | Implemented reader                                                                   | Current qualification boundary                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| Snowflake                        | GRC Lake evidence views, or existing tables through mappings                         | Standard catalog entry; mapped-table mode is experimental and fixture-tested                 |
-| ClickHouse                       | `normalized_events`, or existing tables through mappings                             | Standard catalog entry; mapped-table mode is experimental and fixture-tested                 |
-| Databricks                       | Unity Catalog evidence views or mapped tables through a SQL warehouse                | Preview; fixture and fake Statement Execution API tests; live workspace verification pending |
-| Iceberg / Parquet                | Supported Glue or Iceberg REST catalog paths, or Parquet datasets, with OCSF presets | Preview; local-table and recorded-query qualification; live provider verification pending    |
-| BigQuery                         | Configured tables and parameterized mapped reads with a bytes-billed limit           | Preview; fixture/recorded-query qualification; live project verification pending             |
-| PostgreSQL                       | Existing tables and views through parameterized mapped reads                         | Preview; tested against a local PostgreSQL 16 server; managed-service verification pending   |
-| Object-storage and SIEM evidence | Supported objects and export/API shapes                                              | Separate adapters; source-specific credentials, formats and collection limits apply          |
+| Source                           | Implemented reader                                                                   | Current qualification boundary                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Snowflake                        | GRC Lake evidence views, or existing tables through mappings                         | Standard catalog entry; mapped-table mode is experimental and fixture-tested                                                                     |
+| ClickHouse                       | `normalized_events`, or existing tables through mappings                             | Standard catalog entry; mapped-table mode is experimental and fixture-tested                                                                     |
+| Databricks                       | Unity Catalog evidence views or mapped tables through a SQL warehouse                | Preview; [one trial workspace read live](qualification/live/2026-10-25-databricks.md) through views                                              |
+| Iceberg / Parquet                | Supported Glue or Iceberg REST catalog paths, or Parquet datasets, with OCSF presets | Preview; local-table and recorded-query qualification; [one single-row Glue table read live](qualification/live/2026-12-28-iceberg-glue-ocsf.md) |
+| BigQuery                         | Configured tables and parameterized mapped reads with a bytes-billed limit           | Preview; fixture/recorded-query qualification; live project verification pending                                                                 |
+| PostgreSQL                       | Existing tables and views through parameterized mapped reads                         | Preview; tested against a local PostgreSQL 16 server; managed-service verification pending                                                       |
+| Object-storage and SIEM evidence | Supported objects and export/API shapes                                              | Separate adapters; source-specific credentials, formats and collection limits apply                                                              |
 
 A standard catalog entry is an implementation label, not proof of a live run in
 a customer's account. Preview status is retained until the required live checks

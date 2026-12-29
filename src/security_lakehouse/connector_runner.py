@@ -72,10 +72,10 @@ from security_lakehouse.connectors_crowdstrike import (
     collect_crowdstrike_evidence,
 )
 from security_lakehouse.connectors_databricks import (
-    DatabricksClient,
     DatabricksFixtureClient,
     collect_databricks_evidence,
 )
+from security_lakehouse.connectors_databricks import client_from_config as databricks_client_from_config
 from security_lakehouse.connectors_entra import EntraClient, EntraFixtureClient, collect_entra_evidence
 from security_lakehouse.connectors_gcp import (
     GCPClient,
@@ -1571,22 +1571,7 @@ def _collect_databricks(
         fixture_client = DatabricksFixtureClient(fixture_dir, host=host)
         mapped = _collect_mapped(fixture_client, options or {}, since=since, source="databricks")
         return mapped if mapped is not None else collect_databricks_evidence(fixture_client)
-    fields = {name: str(creds.get(name) or "").strip() for name in ("warehouse_id", "catalog", "schema", "client_id")}
-    secret = _resolve_provider_secret(str(creds.get("client_secret_ref") or ""), "DATABRICKS_CLIENT_SECRET", env)
-    if not host or not secret or not all(fields.values()):
-        raise ValueError(
-            "databricks-evidence-lake sync requires --fixture-dir, or a configured host, warehouse_id, catalog, "
-            "schema, and service-principal client_id plus its OAuth secret (client_secret_ref or "
-            "DATABRICKS_CLIENT_SECRET)"
-        )
-    client = DatabricksClient(
-        host,
-        client_id=fields["client_id"],
-        client_secret=secret,
-        warehouse_id=fields["warehouse_id"],
-        catalog=fields["catalog"],
-        schema=fields["schema"],
-    )
+    client = databricks_client_from_config(creds, env=env)
     mapped = _collect_mapped(client, options or {}, since=since, source="databricks")
     return mapped if mapped is not None else collect_databricks_evidence(client)
 

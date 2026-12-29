@@ -770,7 +770,13 @@ Redshift are not supported.
   verified against live Security Lake, REST, S3 Parquet, and BigQuery sources, and
   against more than one bounded Glue read.
 - One watermark per connector (see [Incremental reads](#incremental-reads-and-write-mode)).
-- The Iceberg, Parquet, and BigQuery probes validate configuration only. The
-  Snowflake, ClickHouse, and PostgreSQL probes read one row per mapped table.
+- **Test connection** reads at most one row from each mapped table. For BigQuery
+  it is a dry run instead, which checks the query and access, reads no rows, and
+  is not billed. The probe record includes the estimated bytes and whether a full
+  read would exceed `maximum_bytes_billed`. These probes are tested with local
+  tables and fake provider responses, not live accounts.
+- Iceberg and Parquet reads scan the matching files in small groups and keep only
+  the oldest rows up to the row limit in memory. Every matching file is still
+  read, so filters and partitions still decide how long a sync takes.
 - There is no console editor for custom mapping JSON yet. Use `lake map --dry-run`
   and the API/CLI `options`.
