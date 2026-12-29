@@ -31,6 +31,7 @@ See the [deployment and lake compatibility matrix](DEPLOYMENT.md#deployment-and-
 | Mapped tables                      | Snowflake, Databricks, ClickHouse | `options.mapping` (one spec or preset reference) or `options.mappings` (a list)                   |
 | Iceberg / Parquet (preview)        | `iceberg-parquet-lake`            | A Glue or Iceberg REST catalog, or a Parquet location, plus mappings (optional for Security Lake) |
 | BigQuery (preview)                 | `bigquery-evidence-lake`          | A query project, plus mappings                                                                    |
+| PostgreSQL (preview)               | `postgres-evidence-db`            | A read-only role, plus mappings                                                                   |
 
 Without `mapping`/`mappings`, the Snowflake, Databricks, and ClickHouse readers
 behave exactly as before. With a mapping, they read only the mapped tables, and
@@ -263,14 +264,17 @@ LIMIT <max_rows_per_sync + 1>
 - Only validated identifiers reach the SQL text. Snowflake and ClickHouse use
   strictly validated bare identifiers (Snowflake resolves them
   case-insensitively); Databricks and BigQuery quote them with backticks.
+  PostgreSQL uses double quotes, so names must match the stored case.
 - Values are bound by the driver: Snowflake `%(name)s` (pyformat, bound
   client-side by the connector), Databricks `:name` in the Statement Execution API
   `parameters` list, ClickHouse `{name:Type}` HTTP parameters on a `readonly=1`
-  query, BigQuery `@name` query parameters (the watermark is a typed `TIMESTAMP`).
+  query, BigQuery `@name` query parameters (the watermark is a typed `TIMESTAMP`),
+  PostgreSQL server-side parameters.
 - Nested paths are never sent to the backend; the top-level column is fetched
   and the path is resolved in Python.
 - A one-part table is qualified with the Databricks `catalog`.`schema`, the
-  ClickHouse `database`, or the BigQuery `dataset` from the connector settings.
+  ClickHouse `database`, the BigQuery `dataset`, or the PostgreSQL `schema`
+  (default `public`) from the connector settings.
   Snowflake resolves it against the connection's database and schema.
 
 Iceberg and Parquet readers generate no SQL: filters and the bound become
@@ -718,6 +722,47 @@ read access to their underlying tables unless they are authorized views. Each
 query sets `maximum_bytes_billed` (`options.maximum_bytes_billed`, default
 10 GiB), so a scan above the cap fails instead of running.
 
+### PostgreSQL (`postgres-evidence-db`, preview)
+
+Install the `server` extra (`pip install 'grc-lake[server]'`), which includes the
+driver. Credentials: `host`, `database`, `user`, and `credential_ref` (the name of
+the variable that holds the role's password), and optionally `port`, `schema`
+(qualifies one-part table names), and `ca_file_ref`. Create a dedicated role:
+
+```sql
+CREATE ROLE grc_lake_reader LOGIN PASSWORD '...';
+GRANT CONNECT ON DATABASE security TO grc_lake_reader;
+GRANT USAGE ON SCHEMA evidence TO grc_lake_reader;
+GRANT SELECT ON evidence.mfa_accounts TO grc_lake_reader;
+```
+
+Map `observed_at` to a `timestamptz` or `timestamp` column, or to an epoch number
+with `format`. A `timestamp` without a zone is read as UTC. To join tables or
+convert text dates, create a view and map that. An index on the time column keeps
+incremental reads cheap.
+
+- **Read-only.** Each mapping runs in a read-only transaction with a statement
+  timeout (`options.statement_timeout_seconds`, default 300, maximum 3600). Point
+  the connector at a replica if the primary is busy.
+- **Verified TLS.** The server certificate and host name are always checked,
+  against the operating system's CA bundle or the file named by `ca_file_ref`.
+  Managed databases that use their own CA, such as Amazon RDS, need `ca_file_ref`.
+  `sslmode: disable` is accepted only for a loopback server outside hosted mode.
+  `PG*` environment variables do not redirect or weaken the connection.
+- **Row-level security.** If a policy would hide rows from the role, PostgreSQL
+  refuses the query and the sync fails, instead of a partial table looking
+  complete. A view that runs with its owner's rights can still hide rows, so check
+  the filters of any view you map.
+- **Hosted mode.** The host must resolve to public addresses, and the connection
+  is pinned to them. An operator who runs the server beside a private database can
+  list exact host names in `GRC_LAKE_POSTGRES_PRIVATE_HOSTS` (comma-separated).
+  Every organization on that server can then connect to them with its own
+  credentials. References must use the organization's own prefix, because names
+  that start with `PG` or `POSTGRES` are reserved for the server.
+
+The reader is tested against a local PostgreSQL 16 server. MySQL, SQL Server, and
+Redshift are not supported.
+
 ## Limits and follow-ups
 
 - Mapping mode is not yet verified against live Snowflake, Databricks, or
@@ -726,6 +771,6 @@ query sets `maximum_bytes_billed` (`options.maximum_bytes_billed`, default
   against more than one bounded Glue read.
 - One watermark per connector (see [Incremental reads](#incremental-reads-and-write-mode)).
 - The Iceberg, Parquet, and BigQuery probes validate configuration only. The
-  Snowflake and ClickHouse probes read one row per mapped table.
+  Snowflake, ClickHouse, and PostgreSQL probes read one row per mapped table.
 - There is no console editor for custom mapping JSON yet. Use `lake map --dry-run`
   and the API/CLI `options`.

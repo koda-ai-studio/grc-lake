@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -13,6 +16,7 @@ from security_lakehouse import lake_mapping
 from security_lakehouse.lake_mapping import (
     MappingError,
     compile_select,
+    json_safe_row,
     load_mapping_file,
     map_rows,
     parse_mapping,
@@ -56,6 +60,24 @@ ROW = {
     "outcome": {"result": "FAILURE"},
     "client": {"ip": "203.0.113.9"},
 }
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (UUID(int=7), "00000000-0000-0000-0000-000000000007"),
+        (ip_address("192.0.2.7"), "192.0.2.7"),
+        (timedelta(hours=1), "1:00:00"),
+        (Decimal("NaN"), None),
+        (float("inf"), None),
+        (Decimal("2.5"), 2.5),
+        (True, True),
+    ],
+)
+def test_driver_values_become_valid_json(value: Any, expected: Any) -> None:
+    row = json_safe_row({"Value": value, "nested": [value]})
+    assert row == {"value": expected, "nested": [expected]}
+    json.dumps(row, allow_nan=False)
 
 
 def test_valid_spec_maps_a_row_to_a_valid_raw_event() -> None:

@@ -42,6 +42,8 @@ from security_lakehouse.connectors_azure import probe_azure_access
 from security_lakehouse.connectors_clickhouse import CONNECTOR_ID as CLICKHOUSE_CONNECTOR_ID
 from security_lakehouse.connectors_clickhouse import discover_clickhouse_scope, probe_clickhouse_access
 from security_lakehouse.connectors_gcp import probe_gcp_access
+from security_lakehouse.connectors_postgres import CONNECTOR_ID as POSTGRES_CONNECTOR_ID
+from security_lakehouse.connectors_postgres import probe_postgres_access
 from security_lakehouse.connectors_runtime import CONNECTOR_ID as RUNTIME_GATEWAY_CONNECTOR_ID
 from security_lakehouse.connectors_runtime import discover_runtime_gateway_scope, probe_runtime_gateway_access
 from security_lakehouse.connectors_s3 import CONNECTOR_ID as S3_CONNECTOR_ID
@@ -587,6 +589,10 @@ def _missing_required_config(
         if not (_has_value(credentials, "credential_ref") or _has_value(credentials, "token")):
             missing.append("credential_ref")
         return missing
+
+    if connector_id == POSTGRES_CONNECTOR_ID:
+        missing = [f for f in ("host", "database", "user", "credential_ref") if not _has_value(credentials, f)]
+        return missing if _has_mapping(options) else [*missing, "mapping"]
 
     if connector_id == "bigquery-evidence-lake":
         missing = [] if _has_value(credentials, "project_id") else ["project_id"]
@@ -1428,6 +1434,8 @@ def run_probe(
         provider_probe = LIVE_CLOUD_PROBES[connector_id]
     elif connector_id == SNOWFLAKE_CONNECTOR_ID:
         provider_probe = probe_snowflake_access
+    elif connector_id == POSTGRES_CONNECTOR_ID:
+        provider_probe = probe_postgres_access
     elif connector_id in export_probes:
         provider_probe = export_probes[connector_id][0]
     else:
@@ -1452,6 +1460,13 @@ def run_probe(
         if failed:
             return record("error", error="Snowflake read scope is not ready: " + ", ".join(failed), metadata=probe)
         evidence_count = len(probe.get("views", []))
+    elif connector_id == POSTGRES_CONNECTOR_ID and not probe["ok"]:
+        failed = [f"{check['mapping']} ({check['error']})" for check in probe["mappings"] if not check["ok"]]
+        return record(
+            "error",
+            error="PostgreSQL read scope is not ready: " + ", ".join(failed),
+            metadata={**probe, "probe_mode": "live"},
+        )
     elif connector_id in export_probes:
         _handler, count_key, scope_key, default_scope, label = export_probes[connector_id]
         if not probe.get("ok"):

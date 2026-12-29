@@ -781,6 +781,31 @@
       "setup_hint": "Workload identity or an attached service account with BigQuery Job User on the query project and Data Viewer on the dataset."
     },
     {
+      "connector_id": "postgres-evidence-db",
+      "name": "PostgreSQL Evidence Database",
+      "category": "database",
+      "collection_mode": "existing_lake_read",
+      "access_boundary": "read_only_role",
+      "credential_type": "postgres_read_only_role",
+      "minimum_permissions": [
+        "CONNECT on the evidence database",
+        "USAGE on the source schema",
+        "SELECT on the mapped tables or views"
+      ],
+      "evidence_types": ["security_event", "finding", "audit_event"],
+      "default_route": "dual",
+      "freshness_slo_minutes": 60,
+      "is_implemented": true,
+      "production_status": "supported_connector",
+      "release_stage": "preview",
+      "velocity": "medium_api",
+      "native_connector": false,
+      "data_shape": "event_log",
+      "vendor": "PostgreSQL",
+      "description": "Read-only, parameterized SELECTs over existing PostgreSQL tables and views through lake mappings, with verified TLS and a statement timeout.",
+      "setup_hint": "A dedicated login role with SELECT on the mapped tables, and its password in a secret reference."
+    },
+    {
       "connector_id": "cloudflare-zones",
       "name": "Cloudflare Zone Security",
       "category": "cloud",
