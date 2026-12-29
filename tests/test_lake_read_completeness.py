@@ -62,7 +62,7 @@ def test_overflow_lookahead_distinguishes_exact_bound_from_incomplete_read(count
 def test_overflow_preserves_failures_and_observations_without_promoting_verdicts():
     rows = _rows(4)
     rows[0]["is_mfa"] = False
-    rows[1].pop("is_mfa")
+    rows[1]["status_id"] = 2
     events = collect_mapped_evidence(lambda *args: rows, [_spec()], max_rows=3)
     evidence = [row for row in events if not row["attributes"].get("collection_gap")]
     assert [row["status"] for row in evidence] == ["open", "observed", "not_evaluated"]

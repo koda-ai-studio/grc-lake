@@ -473,13 +473,11 @@ function TasksSection() {
                     <p className="text-xs text-muted">
                       Verified against generation{" "}
                       {
-                        task.verification_history[
-                          task.verification_history.length - 1
-                        ].generation.generation_id
+                        task.verification_history.at(-1)?.generation
+                          .generation_id
                       }
-                      {task.verification_history[
-                        task.verification_history.length - 1
-                      ].finding_retested === false
+                      {task.verification_history.at(-1)?.finding_retested ===
+                      false
                         ? ". The finding itself was not retested."
                         : ""}
                     </p>
