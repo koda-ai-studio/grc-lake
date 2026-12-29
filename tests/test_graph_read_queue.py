@@ -36,7 +36,7 @@ def test_queue_setting_defaults_and_validation() -> None:
 def test_simultaneous_readers_all_succeed_within_the_same_concurrency(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    app, client, token = _env(tmp_path, monkeypatch)
+    app, client, token = _env(tmp_path, monkeypatch, GRC_LAKE_GRAPH_QUEUE_SECONDS="60")
     real = graph_module.investigation_graph
     lock = threading.Lock()
     running = peak = 0
