@@ -47,6 +47,28 @@ record inside its period shows that the work was done recently enough; it does n
 show that nothing has changed since. Changing the file changes the evaluation
 fingerprint, so an incremental run evaluates again.
 
+### Results between pipeline runs
+
+A pipeline run seals its results. Evidence keeps ageing afterwards, so live reads
+of framework (CCF) results and evidence freshness are judged again whenever
+evidence has changed freshness status since the run. The same evaluator runs over
+the sealed evidence, safeguards and controls, so a requirement stops passing when
+its evidence expires, and keeps passing when a newer record still supports it.
+The API, console, graphs, trust shares, CLI and live OSCAL export agree without a
+new run. A re-evaluated `GET /api/v1/ccf/assessment` carries `reevaluated_at`, the
+time of the latest status change.
+
+These keep the result of their own time:
+
+- Files in a sealed generation, including `gold/ccf_assessment.json` and the SQL marts.
+- Snapshots, posture as of a date, OSCAL exports of a snapshot, and framework reports.
+
+A lake that has no stored safeguard and control catalogs cannot be judged again.
+Once its evidence changes status, its stored passes read `not_evaluated` until the
+next run. Control test results (`status` in `gold/control_posture.jsonl`, `result`
+in `gold/control_tests.jsonl`) still change only with a run; current posture lists
+the controls whose evidence has gone stale since.
+
 ### Program evidence
 
 Program control tests can require more evidence types than a catalog control.

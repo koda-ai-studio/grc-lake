@@ -19,9 +19,15 @@ from security_lakehouse import safeguards as safeguard_catalog
 from security_lakehouse.asset_names import asset_name_for, names_from_assets
 from security_lakehouse.catalog import control_catalog_view, framework_registry_view
 from security_lakehouse.ccf_evaluation import INVALID_ASSET_TYPE_REASON, binding_applies
-from security_lakehouse.ccf_requirement_results import ccf_result_fields, requirement_results_from
+from security_lakehouse.ccf_requirement_results import (
+    ccf_result_fields,
+    load_assessment_summary,
+    requirement_results_from,
+)
+from security_lakehouse.current_results import reevaluation_time
 from security_lakehouse.domain_identity import source_asset_key
 from security_lakehouse.event_status import FAIL_STATUSES, normalize_event_status
+from security_lakehouse.evidence_freshness import refresh_record
 from security_lakehouse.generations import generation_identity, generation_reader, pinned_path
 from security_lakehouse.investigation_cache import Key, Model, ModelCache
 from security_lakehouse.investigation_index import build_indexes, default_root
@@ -149,6 +155,30 @@ def validate_bounds(
         raise ValueError("invalid graph bounds or view")
 
 
+def _with_current_results(lake: Path, result: dict[str, Any]) -> dict[str, Any]:
+    """Bring the statuses of one returned slice up to date; statuses never shape the walk or its order."""
+    moment = reevaluation_time(lake)
+    assessment = load_assessment_summary(lake) if moment is not None else {}
+    requirements = requirement_results_from(assessment)
+    safeguards = {"safeguard:" + row["safeguard_id"]: row["status"] for row in assessment.get("safeguards", [])}
+    for row in result["nodes"]:
+        slo_minutes = row.pop("freshness_slo_minutes", None)
+        if moment is None:
+            continue
+        if row["kind"] == "control":
+            row.update(ccf_result_fields(requirements, row["label"]))
+        elif row["kind"] == "safeguard":
+            row["status"] = safeguards.get(row["id"], "not_evaluated")
+        elif row["kind"] == "evidence_type":
+            stored = {"expires_at": row["freshness_expires_at"], "freshness_slo_minutes": slo_minutes}
+            current = refresh_record(stored, moment)
+            if current is not stored:
+                row["freshness_status"] = current["status"]
+                row["freshness_age_minutes"] = current["age_minutes"]
+                row["freshness_evaluated_at"] = current["evaluated_at"]
+    return result
+
+
 def _build_model(
     lake: Path,
     vendors: list[dict[str, Any]] | None,
@@ -178,10 +208,9 @@ def _build_model(
     )
     frozen = lake / "catalog/safeguards.json"
     safeguards = read_json(frozen, base_dir=lake) if pinned_path(frozen).is_file() else effective_safeguards(lake)
-    assessment_path = lake / "gold/ccf_assessment.json"
-    assessment = storage.assessment if storage is not None else None
-    if assessment is None:
-        assessment = read_json(assessment_path, base_dir=lake) if pinned_path(assessment_path).is_file() else {}
+    # The model holds the sealed results; :func:`_with_current_results` brings each
+    # returned slice up to date, so expiring evidence never rebuilds an index.
+    assessment = load_assessment_summary(lake, sealed=True)
     assessed = {row["safeguard_id"]: row for row in assessment.get("safeguards", [])}
     requirements = requirement_results_from(assessment)
     posture = {
@@ -324,6 +353,7 @@ def _build_model(
             freshness_expires_at=fresh.get("expires_at"),
             freshness_age_minutes=fresh.get("age_minutes"),
             freshness_status=fresh.get("status", "missing"),
+            freshness_slo_minutes=fresh.get("freshness_slo_minutes"),
             status=event.get("status"),
             basis="Observed record; not a compliance verdict",
         )
@@ -512,7 +542,7 @@ def investigation_graph(
             allow_build=source.stat().st_size <= 8 * 1024 * 1024,
         )
         if indexed is not None:
-            return indexed
+            return _with_current_results(lake, indexed)
     nodes, _edges, frameworks, version, indexes = _model(lake, vendors, check, platform_tenant_id)
 
     check()
@@ -631,7 +661,7 @@ def investigation_graph(
         for ordinal in indexes.edge_ordinals.get(key, ()):
             if indexes.edge_rows[ordinal]["target"] in kept:
                 edge_ordinals.append(ordinal)
-    return {
+    result = {
         "nodes": [deepcopy(nodes[k]) for k in ordered[:limit]],
         "edges": [deepcopy(indexes.edge_rows[i]) for i in sorted(edge_ordinals)],
         "counts": dict(indexes.counts),
@@ -655,3 +685,4 @@ def investigation_graph(
         "matching_nodes": len(selected),
         "boundary": "Recorded relationships; not network reachability or complete inventory",
     }
+    return _with_current_results(lake, result)

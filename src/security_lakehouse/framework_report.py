@@ -103,7 +103,7 @@ def build_framework_report(
         manifest = read_json(generation / "manifest.json")
         if not tenant_id or manifest.get("tenant_id") != tenant_id:
             raise ValueError("assessment tenant does not match the requested tenant")
-        summary = read_summary(root)
+        summary = read_summary(root, sealed=True)
         if summary is None:
             raise ValueError("generation has no supported CCF summary; re-evaluate the lake")
         catalog_rows = read_json(generation / "catalog/control_map.json")["controls"]

@@ -242,9 +242,10 @@ def test_passed_evidence_without_a_freshness_record_is_never_fresh(tmp_path: Pat
     assert evidence["freshness_status"] == "missing"
 
 
-def test_freshness_is_matched_to_the_exact_recorded_event(tmp_path: Path) -> None:
+def test_freshness_is_matched_to_the_exact_recorded_event(tmp_path: Path, monkeypatch) -> None:
     from datetime import UTC, datetime
 
+    from security_lakehouse import current_results
     from security_lakehouse.evidence_freshness import build_evidence_freshness
 
     base = {
@@ -263,7 +264,9 @@ def test_freshness_is_matched_to_the_exact_recorded_event(tmp_path: Path) -> Non
         {**base, "source_account_id": "b", "event_id": "canon", "asset_id": "u", "event_time": "2026-01-01T00:00:00Z"},
     ]
     _write_jsonl(tmp_path / "silver/normalized_events.jsonl", events)
-    freshness = build_evidence_freshness(events, now=datetime(2026, 10, 1, 0, 10, tzinfo=UTC))
+    now = datetime(2026, 10, 1, 0, 10, tzinfo=UTC)
+    monkeypatch.setattr(current_results, "_utcnow", lambda: now)
+    freshness = build_evidence_freshness(events, now=now)
     _write_jsonl(tmp_path / "gold/evidence_freshness.jsonl", freshness)
     expected = {(r["asset_id"], r["event_id"]): r["status"] for r in freshness}
     assert expected[("new", "shared")] == "fresh"

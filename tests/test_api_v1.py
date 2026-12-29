@@ -6,6 +6,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 from http import HTTPStatus
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -566,7 +567,10 @@ def test_v1_filters_list_fields_and_scalar_fields(tmp_path: Path) -> None:
         server.shutdown()
 
 
-def test_v1_evidence_freshness_lists_stale_evidence_for_agents(tmp_path: Path) -> None:
+def test_v1_evidence_freshness_lists_stale_evidence_for_agents(tmp_path: Path, monkeypatch) -> None:
+    from security_lakehouse import current_results
+
+    monkeypatch.setattr(current_results, "_utcnow", lambda: datetime(2026, 5, 22, 13, 1, tzinfo=UTC))
     server = _spin(tmp_path)
     try:
         status, body = _request(

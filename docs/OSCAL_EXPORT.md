@@ -99,7 +99,9 @@ the framework result in a `trustops-ccf-status` prop.
 `--snapshot <id>` reads frozen per-control detail from the snapshot's verified
 generation, or from its embedded control rows. A snapshot without frozen detail
 fails closed; current posture never substitutes for historical evidence.
-Without `--snapshot`, the export reads the current pinned generation.
+Without `--snapshot`, the export reads the current pinned generation, with framework
+results judged at export time: evidence that expired since the run no longer
+supports a `satisfied` finding.
 
 `import-ap.href` references the content-addressed catalog bundle
 (`urn:grc-lake:catalog-bundle:<sha256>`) that was in force for the

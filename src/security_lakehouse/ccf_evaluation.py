@@ -139,9 +139,13 @@ def evaluate_safeguards(
                 raise ValueError("evidence references an unknown safeguard")
             bound[safeguard_id][asset_key].append(event)
             bound_sources[safeguard_id].add(source_key)
-    # Index the observed population once. Avoid a safeguards x events scan.
+    # Index the observed population once. Avoid a safeguards x assets scan.
     type_counts = Counter(next(iter(types)) for types in assets.values() if len(types) == 1)
-    global_ambiguous_count = sum(len(types) != 1 for types in assets.values())
+    ambiguous_assets = [(key, types) for key, types in assets.items() if len(types) != 1]
+    type_source_counts: dict[str, Counter[str]] = defaultdict(Counter)
+    for asset_key, types in assets.items():
+        if len(types) == 1:
+            type_source_counts[next(iter(types))].update(observed_sources[asset_key])
     results = []
     asset_results = []
     incomplete: set[str] = set()
@@ -149,10 +153,22 @@ def evaluate_safeguards(
     for safeguard_id, definition in definitions.items():
         eligible_types = set(definition.get("asset_types") or [])
         eligible_count = sum(type_counts[t] for t in eligible_types)
-        ambiguous_count = sum(len(types) != 1 and bool(types & eligible_types) for types in assets.values())
-        for asset_key, types in assets.items():
-            if types & eligible_types and (len(types) != 1 or asset_key not in bound[safeguard_id]):
-                incomplete_sources[safeguard_id].update(observed_sources[asset_key])
+        ambiguous = [key for key, types in ambiguous_assets if types & eligible_types]
+        ambiguous_count = len(ambiguous)
+        # A source is incomplete when it observed an eligible asset that is
+        # ambiguous or has no evidence bound to this safeguard.
+        bound_source_counts = Counter(
+            source
+            for asset_key in bound[safeguard_id]
+            if binding_applies(assets[asset_key], eligible_types)
+            for source in observed_sources[asset_key]
+        )
+        for asset_type in eligible_types:
+            for source, count in type_source_counts[asset_type].items():
+                bound_source_counts[source] -= count
+        incomplete_sources[safeguard_id].update(source for source, count in bound_source_counts.items() if count < 0)
+        for asset_key in ambiguous:
+            incomplete_sources[safeguard_id].update(observed_sources[asset_key])
         states = []
         assessed = 0
         invalid = 0
@@ -273,7 +289,7 @@ def evaluate_safeguards(
         "scope": "observed_assets",
         "population_completeness": "not_established",
         "asset_count": len(assets),
-        "ambiguous_asset_count": global_ambiguous_count,
+        "ambiguous_asset_count": len(ambiguous_assets),
         "review_log_verified": payload.get("review_log_verified", False),
         "safeguards": results,
         "asset_results": asset_results,

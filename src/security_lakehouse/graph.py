@@ -26,6 +26,7 @@ from security_lakehouse.catalog import (
     framework_registry_view,
 )
 from security_lakehouse.ccf_requirement_results import ccf_result_fields, load_requirement_results
+from security_lakehouse.current_results import current_freshness, reevaluation_time
 from security_lakehouse.framework_provenance import framework_pack_state
 from security_lakehouse.generations import generation_reader, pinned_path
 from security_lakehouse.io import canonical_sha256, file_version, read_json, read_jsonl
@@ -95,11 +96,8 @@ def _bronze_raw_rows(lake_dir: Path) -> list[dict[str, Any]]:
 
 def _freshness_index(lake: Path) -> dict[str, dict[str, Any]]:
     """Map evidence_id / event_id to gold freshness rows for graph enrichment."""
-    path = lake / "gold" / "evidence_freshness.jsonl"
-    if not path.is_file():
-        return {}
     index: dict[str, dict[str, Any]] = {}
-    for row in read_jsonl(path):
+    for row in current_freshness(lake):
         for key in (row.get("evidence_id"), row.get("event_id")):
             if key:
                 index[str(key)] = row
@@ -123,6 +121,7 @@ _GRAPHS: DerivedCache[dict[str, Any]] = DerivedCache(max_entries=16, per_root=2)
 def _graph_version(lake: Path) -> tuple[Any, ...]:
     return (
         input_versions(lake, _GRAPH_INPUTS),
+        reevaluation_time(lake),
         file_version(DEFAULT_FRAMEWORK_REGISTRY),
         file_version(DEFAULT_CONTROL_CATALOG),
     )
@@ -168,7 +167,7 @@ def _build_compliance_graph(lake: Path) -> dict[str, Any]:
     # Keyed exactly as the freshness projection records each source row.
     freshness = {
         (str(r.get("tenant_id") or ""), str(r.get("event_id") or ""), str(r.get("asset_id") or "")): r
-        for r in read_jsonl(lake / "gold/evidence_freshness.jsonl", missing_ok=True, base_dir=lake)
+        for r in current_freshness(lake)
     }
 
     nodes: list[dict[str, Any]] = []
