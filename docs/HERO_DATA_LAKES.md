@@ -13,6 +13,7 @@ have different contracts; see the [deployment and lake compatibility matrix](DEP
 | Databricks                       | Unity Catalog evidence views or mapped tables through a SQL warehouse                | Preview; fixture and fake Statement Execution API tests; live workspace verification pending |
 | Iceberg / Parquet                | Supported Glue or Iceberg REST catalog paths, or Parquet datasets, with OCSF presets | Preview; local-table and recorded-query qualification; live provider verification pending    |
 | BigQuery                         | Configured tables and parameterized mapped reads with a bytes-billed limit           | Preview; fixture/recorded-query qualification; live project verification pending             |
+| PostgreSQL                       | Existing tables and views through parameterized mapped reads                         | Preview; tested against a local PostgreSQL 16 server; managed-service verification pending   |
 | Object-storage and SIEM evidence | Supported objects and export/API shapes                                              | Separate adapters; source-specific credentials, formats and collection limits apply          |
 
 A standard catalog entry is an implementation label, not proof of a live run in

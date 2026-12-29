@@ -31,6 +31,7 @@ import copy
 import hashlib
 import json
 import logging
+import math
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -40,6 +41,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
 from importlib import resources
+from numbers import Number
 from pathlib import Path
 from typing import Any
 
@@ -66,7 +68,7 @@ SEVERITIES = ("critical", "high", "medium", "low", "info", "none")
 STATUSES = ("pass", "open", "observed", "not_evaluated")
 TIME_FORMATS = ("timestamp", "epoch_ms", "epoch_s")
 FILTER_OPS = ("eq", "ne", "in", "not_in", "is_null", "is_not_null")
-DIALECTS = ("snowflake", "databricks", "clickhouse", "bigquery")
+DIALECTS = ("snowflake", "databricks", "clickhouse", "bigquery", "postgres")
 
 REQUIRED_FIELDS = ("id", "observed_at", "asset_id")
 OPTIONAL_FIELDS = (
@@ -1052,14 +1054,20 @@ def _json_safe(value: Any) -> Any:
     if isinstance(value, list | tuple):
         return [_json_safe(v) for v in value]
     if isinstance(value, Decimal):
+        if not value.is_finite():
+            return None
         return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return None  # JSON has no NaN or infinity
     if isinstance(value, datetime):
         return utc_iso(value if value.tzinfo else value.replace(tzinfo=UTC))
     if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, bytes):
         return value.hex()
-    return value
+    if value is None or isinstance(value, str | Number):
+        return value
+    return str(value)  # UUID, network address, interval, range
 
 
 def _top(path: str) -> str:
@@ -1372,11 +1380,12 @@ def _watermark_expr(dialect: str, param: QueryParam, fmt: str) -> str:
         "databricks": f"CAST({marker} AS TIMESTAMP)",
         "clickhouse": f"parseDateTime64BestEffort({marker})",
         "bigquery": marker,
+        "postgres": f"CAST({marker} AS timestamptz)",
     }[dialect]
 
 
 def _marker(dialect: str, param: QueryParam) -> str:
-    if dialect == "snowflake":
+    if dialect in {"snowflake", "postgres"}:
         return f"%({param.name})s"
     if dialect == "databricks":
         return f":{param.name}"
@@ -1399,6 +1408,9 @@ def _quote(identifier: str, dialect: str) -> str:
         raise MappingError(f"unsafe identifier {identifier!r}")
     if dialect in {"databricks", "bigquery"}:
         return f"`{identifier}`"
+    if dialect == "postgres":
+        # Quoting keeps the case and avoids keywords: a bare ``user`` is the session role.
+        return f'"{identifier}"'
     # Snowflake and ClickHouse: strictly validated bare identifiers (Snowflake
     # resolves them case-insensitively, matching how the views are read today).
     return identifier
@@ -1408,7 +1420,7 @@ def _table_sql(table: str, dialect: str, default_namespace: tuple[str, ...]) -> 
     parts = table.split(".")
     if len(parts) == 1 and default_namespace:
         parts = [*default_namespace, *parts]
-    limit = 2 if dialect == "clickhouse" else 3
+    limit = 2 if dialect in {"clickhouse", "postgres"} else 3
     if len(parts) > limit:
         raise MappingError(f"source.table {table!r} has too many parts for {dialect}")
     for index, part in enumerate(parts):
@@ -1419,6 +1431,8 @@ def _table_sql(table: str, dialect: str, default_namespace: tuple[str, ...]) -> 
             raise MappingError(f"source.table part {part!r} is not a valid {dialect} identifier")
     if dialect in {"databricks", "bigquery"}:
         return ".".join(f"`{part}`" for part in parts)
+    if dialect == "postgres":
+        return ".".join(f'"{part}"' for part in parts)
     return ".".join(parts)
 
 
