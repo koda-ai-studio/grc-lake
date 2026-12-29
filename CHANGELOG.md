@@ -5,38 +5,38 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
-- Fix evidence text with extra or split braces still resolving a `{{secret.NAME}}` token in an outbound workflow message. Only tokens the workflow author wrote whole are resolved
-- Fix a fix task closing on other assets' evidence. A task opened from a finding now needs that same record collected again and passing. If the record is gone, the reviewer must say why and the receipt records `finding_retested: false`
-- Fix a repeated workflow step reporting success when the receiver refused the message, retests stopping at the oldest open tasks, tasks being created where no organization could see them, and a branch not taken blocking later steps after an approval. Opening many tasks no longer regroups every finding for each one
-- Hide who started, approved or reconciled a workflow run from auditors, as `actor` already was
-- Show when a finding already has an open fix task, show why a task could not be verified, remove a Dismiss button that linked tasks always refused, and list 12 sources per page on **Connections**
-- Add `grc-lake opencontrol export`, which writes reviewed safeguard mappings, framework requirements and certification lists as OpenControl YAML files. Proposed mappings are never listed as satisfied, and the export makes no claim that a control is implemented.
+## 0.3.28 - 2026-12-29
+
 - Read findings from OCSF 1.3 to 1.10, which list `resources` instead of one `resource`, with the `ocsf/compliance_finding_1_3` and `ocsf/vulnerability_finding_1_3` presets. A finding on several resources becomes evidence for each one through the new `source.expand` mapping option. Add `ocsf/user_management` and `ocsf/role_management` for the classes that replace Account Change in OCSF 1.9.
-- Fix the `ocsf/group_management` preset recording OCSF 1.9 grants (add subgroup, attach policies, assign roles) as plain observations. They now block an access review pass until reviewed, as other grants do.
-- Fix OCSF findings that are suppressed, archived, unknown or a compliance warning, and successful sign-ins that do not say whether MFA was used, being ignored next to a passing record. A host or user could then pass a safeguard with an unresolved record against it. These records are now `not_evaluated` and block the pass. Rows synced before the upgrade keep their earlier status; re-ingest the source history to correct them.
+- Add `grc-lake opencontrol export`, which writes reviewed safeguard mappings, framework requirements and certification lists as OpenControl YAML files. Proposed mappings are never listed as satisfied, and the export makes no claim that a control is implemented.
 - Give imported evidence a validity period by type: 366 days for assessor records and approved documents, 92 for periodic reviews, tests and logs. The period counts from when the work was done, so importing an old record again does not renew it. Connector-collected evidence, FedRAMP KSI records and unlisted types keep their current limits. A source with mixed limits now reports its shortest one.
-- Several people can open the investigation graph at once. A read beyond the concurrency limit now waits in a bounded line for up to `GRC_LAKE_GRAPH_QUEUE_SECONDS` (default 10) instead of failing at once with `503`. The number of graphs in memory is still capped by the same limits.
 - Workflows can now act on each finding. An action can repeat for every item an earlier step lists, with new steps to list new findings, open a fix task, and retest open fix tasks. The **Findings to fix tasks** template proposes tasks for approval each time evidence changes. No step closes a task; an independent person still verifies the fix.
-- Fix an approval gate that was skipped letting the steps behind it run without approval.
-- Fix evidence text containing a `{{secret.NAME}}` token being resolved when a workflow message quoted it, the person who started a workflow being able to approve its later gates, refused approvals failing silently in the console, and the auto-assign template never matching a real finding.
 - Add an **Inventory** page listing every observed asset with its owner, account, environment, reporting sources, last-seen time and open findings, with links to its safeguard results, evidence and investigation graph. Asset rows now record `sources`, and `GET /api/v1/assets` returns `graph_node_id`.
+- Several people can open the investigation graph at once. A read beyond the concurrency limit now waits in a bounded line for up to `GRC_LAKE_GRAPH_QUEUE_SECONDS` (default 10) instead of failing at once with `503`. The number of graphs in memory is still capped by the same limits.
+- Add five narrow safeguards with a declared evidence type for MFA enrollment, MFA sign-ins, vulnerability findings, branch approval and configuration checks, so existing connector and OCSF evidence reaches a pass or fail. Their framework mappings are proposed and cannot pass a requirement without human review.
+- Add bounded synchronous and asynchronous SDK cursor traversal for controls, control tests, evidence, assets and violations. Reject malformed pages and repeated cursors; positional cursors do not pin a snapshot.
+- Fix evidence text that contains a `{{secret.NAME}}` token being resolved when a workflow message quotes it, including tokens built from extra or split braces. Only tokens the workflow author wrote whole are resolved.
+- Fix an approval gate that was skipped letting the steps behind it run without approval, the person who started a workflow being able to approve its later gates, refused approvals failing silently in the console, and a branch not taken blocking later steps after an approval.
+- Fix a repeated workflow step reporting success when the receiver refused the message, and the auto-assign template never matching a real finding.
+- Fix a fix task closing on other assets' evidence. A task opened from a finding now needs that same record collected again and passing. If the record is gone, the reviewer must say why and the receipt records `finding_retested: false`.
+- Fix a reopened task that could not be verified again, because saving the reviewer's note made the new evidence look older than the task.
+- Fix OCSF findings that are suppressed, archived, unknown or a compliance warning, and successful sign-ins that do not say whether MFA was used, being ignored next to a passing record. A host or user could then pass a safeguard with an unresolved record against it. These records are now `not_evaluated` and block the pass. Rows synced before the upgrade keep their earlier status; re-ingest the source history to correct them.
+- Fix OCSF grants recorded as plain observations: group grants added in OCSF 1.9 (add subgroup, attach policies, assign roles), and grants that report success only as `status` text without a `status_id`. They now block an access review pass until reviewed.
+- Bind OCSF findings on `AWS::EC2::Instance` to the same safeguards as `AwsEc2Instance`, so a failure under one spelling is not left out beside a pass under the other.
+- Stop `oscal export` and `opencontrol export` when the lake given with `--lake` is missing or its mapping review log does not verify. They exported mappings the organization had rejected.
+- Hide who started, approved or reconciled a workflow run, and their notes, from auditors, as `actor` already was.
 - Relabel the four proposed `SG-MFASIGNIN-001` mappings (SOC 2 CC6.1, ISO 27001 A.8.5, NIST 800-53 IA-2(1) and IA-2(2)) as `supporting`, so observed MFA sign-ins never count toward a requirement. A safeguard may omit a primary mapping only when none of its mappings claims a requirement.
+- Show when a finding already has an open fix task, show why a task could not be verified, remove a Dismiss button that linked tasks always refused, and list 12 sources per page on **Connections**.
+- Preserve source-account and asset identity when opening graph evidence and matching freshness. Ambiguous evidence links require an explicit record selection instead of displaying another record.
 - Read Iceberg tables whose event time column has no time zone, treating it as UTC, instead of failing the sync.
 - Accept console sign-ins shaped like OCSF's published CloudTrail mapping in the `ocsf/authentication` preset: read the account from the signed-in user when `cloud.account.uid` is absent, and use `status` when `status_id` is absent.
 - Report safeguard bindings the CCF evaluator cannot judge in `lake map --dry-run` as `unevaluable_safeguards`, and document that the OCSF presets' four broad safeguards have no evidence contract and therefore stay `not_evaluated`.
-- Add five narrow safeguards with a declared evidence type for MFA enrollment, MFA sign-ins, vulnerability findings, branch approval and configuration checks, so existing connector and OCSF evidence reaches a pass or fail. Their framework mappings are proposed and cannot pass a requirement without human review.
 - Keep evidence graph relationship labels clear of other links when one requirement maps to several safeguards.
 - Show the path from OCSF events to common safeguards and framework requirements in the README, with a runnable example that a test keeps accurate.
 - Require snowflake-connector-python 5.2.0 to exclude the `write_pandas` identifier injection in GHSA-wfjf-896m-7r59, and update the console build's postcss-selector-parser to 7.1.8.
 - Update the image's Python runtime package to the Wolfi build that fixes CVE-2026-147483.
 - Except CVE-2026-137940 (Pillow `ImageMath`, no fixed release, unused here) from the dependency audit. A test requires removing the exception when the locked Pillow version changes or `ImageMath` is used.
 - Move sign-in, account and hosted-plan routes out of `create_app` into routers with unchanged paths, scopes and OpenAPI, and enforce a function-size budget and a check for copied functions.
-
-## 0.3.28 - 2026-12-12
-
-- Add bounded synchronous and asynchronous SDK cursor traversal for controls, control tests, evidence, assets and violations. Reject malformed pages and repeated cursors; positional cursors do not pin a snapshot.
-
-- Preserve source-account and asset identity when opening graph evidence and matching freshness. Ambiguous evidence links require an explicit record selection instead of displaying another record.
 
 ## 0.3.27 - 2026-12-01
 

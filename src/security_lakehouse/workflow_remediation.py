@@ -42,6 +42,7 @@ def _application_session(lake: Path) -> Iterator[tuple[Session, str]]:
     root = lake.parent.parent if lake.parent.name == "tenants" else lake
     if not application_database_configured(root):
         raise WorkflowStepError("fix tasks need the server's application database")
+    from security_lakehouse.auth.authority import INSECURE_IDENTITY
     from security_lakehouse.db.base import create_engine_for, session_factory, session_scope
     from security_lakehouse.db.models import Tenant
 
@@ -49,7 +50,8 @@ def _application_session(lake: Path) -> Iterator[tuple[Session, str]]:
     engine = create_engine_for(root)
     try:
         with session_scope(session_factory(engine)) as session:
-            if session.get(Tenant, tenant_id) is None:
+            # A local server without sign-in has no Tenant row; its other task routes use the same ID.
+            if tenant_id != INSECURE_IDENTITY.tenant_id and session.get(Tenant, tenant_id) is None:
                 raise WorkflowStepError(
                     "this server has no organization for the run; use the console, the API or --all-tenants"
                 )

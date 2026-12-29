@@ -14,6 +14,7 @@ from security_lakehouse.db import remediation
 from security_lakehouse.db.base import session_scope
 from security_lakehouse.db.repository import create_tenant
 from security_lakehouse.execution_mode import server_execution
+from security_lakehouse.io import read_jsonl
 from security_lakehouse.pipeline import run_pipeline
 from security_lakehouse.server_app import create_app
 from security_lakehouse.tracking import append_event
@@ -602,3 +603,47 @@ def test_the_task_steps_do_not_import_their_callers():
             names += [f"{base}.{alias.name}".lstrip(".") for alias in node.names]
             pending.extend((name, module) for name in names)
     assert not {"workflows", "api_v1"} & set(seen), {m: seen[m] for m in ("workflows", "api_v1") if m in seen}
+
+
+def test_fix_task_steps_work_on_a_local_server_without_sign_in(env):
+    from security_lakehouse.auth.authority import INSECURE_IDENTITY
+
+    env.publish(("asset-a", "failed", "critical"))
+    with server_execution(INSECURE_IDENTITY.tenant_id):
+        run_pipeline(env.lake / "input.jsonl", env.lake, tenant_id=INSECURE_IDENTITY.tenant_id)
+        found = workflows.run_action(env.lake, node_type="check.open_findings")
+        assert found["count"] == 1
+        params = {"violation_id": found["items"][0]["violation_id"]}
+        assert workflows.run_action(env.lake, node_type="action.create_task", params=params)["created"]
+        assert workflows.run_action(env.lake, node_type="check.task_retests")["open_task_count"] == 1
+    assert env.tasks() == []
+
+
+def test_retesting_many_tasks_checks_each_control_once(env, monkeypatch):
+    from security_lakehouse import connector_errors
+    from security_lakehouse.remediation_verification import retest_tasks
+
+    env.publish(("asset-a", "passed", "info"), minutes_ago=0.5)
+    tests = read_jsonl(env.lake / "gold/control_tests.jsonl")
+    control = next(row["control_id"] for row in tests if row["result"] == "pass")
+    checked = []
+    gaps = connector_errors.collection_gaps
+    monkeypatch.setattr(connector_errors, "collection_gaps", lambda rows: checked.append(1) or gaps(rows))
+    with session_scope(env.app.state.sessionmaker) as session:
+        tasks = [
+            remediation.create_task(session, tenant_id=env.tenant, title=f"Fix {index}", control_id=control)
+            for index in range(5)
+        ]
+        for task in tasks[:3]:
+            task.created_at = datetime.now(UTC) - timedelta(minutes=30)
+        results = retest_tasks(env.lake, tasks, tenant_id=env.tenant)
+    assert [reason is None for _task, reason in results] == [True] * 3 + [False] * 2
+    assert len(checked) == 1
+
+
+def test_the_owner_preview_does_not_name_the_assignee_in_text(tmp_path):
+    preview = workflows.run_action(
+        tmp_path, node_type="action.assign_owner", params={"violation_id": "v", "assignee": "sam"}, dry_run=True
+    )
+    assert "sam" not in preview["would"]
+    assert preview["assignee"] == "sam"

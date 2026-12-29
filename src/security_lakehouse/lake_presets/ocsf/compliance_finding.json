@@ -110,7 +110,7 @@
         {
           "column": "resource.type",
           "op": "in",
-          "value": ["AwsEc2Instance"]
+          "value": ["AwsEc2Instance", "AWS::EC2::Instance"]
         }
       ],
       "controls": ["ISO27001-A.8.9", "NIST-800-53-CM-6"],

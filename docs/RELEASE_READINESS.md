@@ -37,11 +37,34 @@ release workflow does not publish it.
 
 ## 0.3.28 candidate
 
-This candidate includes bounded SDK cursor pagination and an evidence-accuracy
-fix for graph navigation and freshness when legacy event IDs repeat across
-source accounts or assets. Regression tests reproduced the wrong record and
-wrong freshness on 0.3.27 before the fix. This adds no mapping approval,
-live-provider qualification or production-capacity claim.
+This candidate adds OCSF 1.3 to 1.10 findings and user, role and group grants, an
+OpenControl export of reviewed mappings, evidence validity periods by type,
+workflows that turn findings into approved and retested fix tasks, an asset
+inventory page, a bounded waiting line for the investigation graph, and SDK cursor
+pagination. It also fixes evidence text resolving workflow secrets, fix tasks closing
+on another asset's evidence, and unresolved OCSF states being ignored next to a pass.
+The [changelog](../CHANGELOG.md) lists every change.
+
+Five safeguards were added with declared evidence types. Their mappings are proposed:
+this release adds no mapping approval, live-provider qualification or
+production-capacity claim, and there is no database migration.
+
+Results can change after upgrading, because imported evidence now expires by type:
+
+- Yearly assessor reviews and approved documents stay current for 366 days, and
+  quarterly records for 92, counted from when the work was done. In the synthetic
+  upgrade check, three ISO 27001 requirements backed by yearly reviews moved from
+  `stale` to `pass`.
+- Successful sign-ins that do not say whether MFA was used, and suppressed, archived,
+  unknown or warning findings, now block a pass. Re-ingest source history to apply this
+  to records already in a lake.
+- Run the pipeline once after upgrading so stored results use the new rules.
+
+A bounded in-place upgrade from 0.3.27 source to the candidate source kept 59 synthetic
+evidence records and their hash, every existing lake file except the request audit log,
+which records the check's own reads, and the snapshot chain. An API key, an open fix
+task and a workflow paused for approval all still worked. This does not qualify a
+production migration.
 
 0.3.27 remains the published release. Independent review, merge, exact-main CI,
 release image/runtime gates and published-artifact verification are required

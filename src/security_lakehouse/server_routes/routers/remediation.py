@@ -120,12 +120,6 @@ def build_remediation_router(*, lake_for: Callable[[Identity], Path]) -> APIRout
         from security_lakehouse.remediation_verification import verify_task
 
         try:
-            remediation.update_task(
-                session,
-                tenant_id=identity.tenant_id,
-                task_id=task_id,
-                changes={"resolution_note": body.resolution_note},
-            )
             task = verify_task(
                 session,
                 lake_for(identity),

@@ -102,6 +102,29 @@
       "safeguard_ids": ["SG-IDENTITY-002"]
     },
     {
+      "name": "user_privilege_grant_status_text",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "in",
+          "value": [10, 14, 16]
+        },
+        {
+          "column": "status_id",
+          "op": "is_null"
+        },
+        {
+          "column": "status",
+          "op": "eq",
+          "value": "Success"
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
       "name": "user_update_with_privileges",
       "when": [
         {
@@ -117,6 +140,33 @@
           "column": "status_id",
           "op": "eq",
           "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
+      "name": "user_update_with_privileges_status_text",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "column": "privileges[0]",
+          "op": "is_not_null"
+        },
+        {
+          "column": "status_id",
+          "op": "is_null"
+        },
+        {
+          "column": "status",
+          "op": "eq",
+          "value": "Success"
         }
       ],
       "status": "not_evaluated",
@@ -148,6 +198,33 @@
       "safeguard_ids": ["SG-IDENTITY-002"]
     },
     {
+      "name": "user_update_with_policies_status_text",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "column": "policies[0]",
+          "op": "is_not_null"
+        },
+        {
+          "column": "status_id",
+          "op": "is_null"
+        },
+        {
+          "column": "status",
+          "op": "eq",
+          "value": "Success"
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
       "name": "user_update_with_roles",
       "when": [
         {
@@ -163,6 +240,33 @@
           "column": "status_id",
           "op": "eq",
           "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
+      "name": "user_update_with_roles_status_text",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "column": "iam_roles[0]",
+          "op": "is_not_null"
+        },
+        {
+          "column": "status_id",
+          "op": "is_null"
+        },
+        {
+          "column": "status",
+          "op": "eq",
+          "value": "Success"
         }
       ],
       "status": "not_evaluated",

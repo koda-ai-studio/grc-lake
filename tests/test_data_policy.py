@@ -26,6 +26,11 @@ def test_auditor_redacts_owner_fields_recursively() -> None:
     }
 
 
+def test_auditor_does_not_see_free_text_notes_of_a_workflow_run() -> None:
+    notes = {"approval_note": "ok by Sam", "rejection_note": "ask Sam", "reconciliation_note": "Sam checked"}
+    assert redact_payload(notes, role="auditor") == dict.fromkeys(notes, "[redacted]")
+
+
 def test_sensitivity_redacts_entire_object_when_role_is_below_ceiling() -> None:
     payload = {"sensitivity": "restricted", "finding": "secret key exposure", "asset_id": "repo:api"}
 

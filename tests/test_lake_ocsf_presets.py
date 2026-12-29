@@ -444,7 +444,7 @@ def test_preset_rules_bind_catalog_safeguards_that_apply_to_the_asset_type() -> 
                 for member in safeguards[safeguard_id]["satisfies"]
             }
             assert set(controls) <= members, (name, rule["name"], set(controls) - members)
-    assert bound == 30
+    assert bound == 40
 
 
 @pytest.mark.parametrize(
@@ -1027,6 +1027,30 @@ def test_current_identity_activities_flag_each_successful_grant_for_review(
     assert outcome(2) == ("observed", [])
 
 
+@pytest.mark.parametrize(
+    ("name", "subject", "activity", "extra"),
+    [
+        ("ocsf/account_change", USER, 7, {}),
+        ("ocsf/user_management", USER, 14, {}),
+        ("ocsf/user_management", USER, 2, {"policies": [{"name": "Admin"}]}),
+        ("ocsf/role_management", ROLE, 4, {}),
+        ("ocsf/role_management", ROLE, 2, {"updated_role": {"privileges": ["admin"]}}),
+        ("ocsf/group_management", GROUP, 3, {}),
+        ("ocsf/group_management", GROUP, 9, {"privileges": ["admin"]}),
+    ],
+)
+def test_a_grant_that_reports_success_only_as_text_needs_review(
+    name: str, subject: dict[str, Any], activity: int, extra: dict[str, Any]
+) -> None:
+    def outcome(text: str) -> tuple[str, list[str]]:
+        row = _event_1_10(EXPECTED_PRESETS[name], activity_id=activity, status_id=None, status=text, **subject, **extra)
+        [event] = map_rows(_preset(name), [row], collected_at=COLLECTED).events
+        return event["status"], event.get("safeguard_ids", [])
+
+    assert outcome("Success") == ("not_evaluated", ["SG-IDENTITY-002"])
+    assert outcome("Failure") == ("observed", [])
+
+
 @pytest.mark.parametrize(("name", "subject"), [("ocsf/user_management", "user"), ("ocsf/role_management", "iam_role")])
 def test_current_identity_presets_require_the_changed_subject(name: str, subject: str) -> None:
     result = map_rows(_preset(name), [_event_1_10(EXPECTED_PRESETS[name], **{subject: {}})], collected_at=COLLECTED)
@@ -1093,3 +1117,44 @@ def test_a_successful_sign_in_that_does_not_say_whether_mfa_was_used_needs_revie
     row = _event_1_10(3002, user={"uid": "u-1"}, **success)
     [event] = map_rows(_preset("ocsf/authentication"), [row], collected_at=COLLECTED).events
     assert _outcome(event)[:2] == ("not_evaluated", ["SG-IDENTITY-001", "SG-MFASIGNIN-001"])
+
+
+@pytest.mark.parametrize("name", [*CURRENT_FINDING_PRESETS, "ocsf/compliance_finding", "ocsf/vulnerability_finding"])
+def test_both_spellings_of_an_instance_type_bind_the_same_safeguards(name: str) -> None:
+    def bound(kind: str) -> tuple[str, list[str]]:
+        host = {"uid": EC2_A, "type": kind}
+        row = _finding_1_10(name if name in CURRENT_FINDING_PRESETS else f"{name}_1_3", host)
+        [event] = map_rows(_preset(name), [dict(row, resource=host)], collected_at=COLLECTED).events
+        return event["status"], event.get("safeguard_ids", [])
+
+    assert bound("AWS::EC2::Instance") == bound("AwsEc2Instance")
+    assert bound("AwsEc2Instance")[0] == "open"
+    assert len(bound("AwsEc2Instance")[1]) == 2
+
+
+def test_expanding_a_row_hashes_it_once_and_stays_within_the_event_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    from security_lakehouse import lake_mapping
+    from security_lakehouse.lake_mapping import collect_mapped_evidence
+
+    name = "ocsf/vulnerability_finding_1_3"
+    hosts = [{"uid": f"i-{index}", "type": "AwsEc2Instance"} for index in range(4)]
+    rows = [dict(_finding_1_10(name, *hosts, failing=False), finding_info={"uid": f"f-{index}"}) for index in range(2)]
+    hashed: list[str] = []
+    digest = lake_mapping._digest
+
+    def counting(text: str) -> str:
+        if '"finding_info"' in text:
+            hashed.append(text)
+        return digest(text)
+
+    monkeypatch.setattr(lake_mapping, "_digest", counting)
+    assert len(map_rows(_preset(name), rows, collected_at=COLLECTED).events) == 8
+    assert len(hashed) == 2
+
+    events = collect_mapped_evidence(lambda *_: rows, [_preset(name)], max_rows=5, collected_at=COLLECTED)
+    assert [
+        event["attributes"].get("row_limit") for event in events if event["event_type"] == "lake.collection_gap"
+    ] == [5]
+    findings = [event for event in events if event["event_type"] != "lake.collection_gap"]
+    assert len(findings) == 5
+    assert {event["status"] for event in findings} == {"not_evaluated"}

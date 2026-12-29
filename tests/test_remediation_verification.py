@@ -161,3 +161,19 @@ def test_authenticated_http_retest_binds_reviewer_and_rejects_claims(tmp_path, m
     receipt = response.json()["data"]["verification_history"][0]
     assert receipt["reviewer_id"] == reviewer.id
     assert receipt["tenant_id"] == tenant.id
+
+    # Reopened, collected again, then verified again: the reviewer's note must not outdate the new evidence.
+    reopened = client.patch(url.removesuffix("/verify"), json={"status": "open"}, headers=headers)
+    assert reopened.status_code == 200
+    again = datetime.now(UTC).isoformat()
+    raw.update(event_time=again)
+    raw["evidence"]["collected_at"] = again
+    source.write_text(json.dumps(raw) + "\n")
+    run_pipeline(source, tmp_path, tenant_id=tenant.id)
+    too_long = client.post(url, json={"resolution_note": "x" * 100_000}, headers=headers)
+    assert too_long.status_code in {400, 422}
+    response = client.post(url, json={"resolution_note": "Checked again"}, headers=headers)
+    assert response.status_code == 200, response.text
+    closed = response.json()["data"]
+    assert closed["status"] == "resolved" and closed["resolution_note"] == "Checked again"
+    assert len(closed["verification_history"]) == 2

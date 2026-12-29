@@ -1734,7 +1734,10 @@ def _oscal_export(args: argparse.Namespace) -> int:
     if args.component_definition:
         if args.snapshot:
             raise SystemExit("--snapshot only applies to --assessment-results")
-        document = build_component_definition(lake_dir=args.lake)
+        try:
+            document = build_component_definition(lake_dir=args.lake)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
     else:
         if args.lake:
             raise SystemExit("--lake only applies to --component-definition; --assessment-results takes the lake")
