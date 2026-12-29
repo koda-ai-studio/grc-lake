@@ -235,6 +235,11 @@ def _untyped_control_freshness(freshness_rows: list[dict[str, Any]], default_slo
 
 
 def _observation_time(row: dict[str, Any]) -> datetime:
+    if row.get("expires_at"):
+        # An imported record's limit runs from when its work was done, so older history
+        # imported later must not supersede the current record.
+        slo = timedelta(minutes=int(row["freshness_slo_minutes"]))
+        return parse_event_time(str(row["expires_at"])).astimezone(UTC) - slo
     value = row.get("evidence_collected_at")
     return parse_event_time(str(value)).astimezone(UTC) if value else datetime.min.replace(tzinfo=UTC)
 

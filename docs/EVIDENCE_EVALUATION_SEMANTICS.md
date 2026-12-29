@@ -20,7 +20,8 @@ rule outcome rather than applying a second unconditional open-finding rule.
 Catalog controls and explicitly bound CCF safeguards use the same rule-aware
 verdict function. Observation rows cannot supply verdict evidence or override a
 passing verdict; a bronze pointer is not proof that source evidence was supplied.
-Freshness uses the latest observation per source tenant, connector, source, asset,
+Freshness uses the latest observation (for imported evidence with a validity period, the most
+recently performed work) per source tenant, connector, source, asset,
 and evidence type. A fresh observation cannot mask another population's stale
 evidence. CCF applicability, unobserved assets, and mapping-review requirements
 remain additional gates; agreement is expected for identical rules and scope,

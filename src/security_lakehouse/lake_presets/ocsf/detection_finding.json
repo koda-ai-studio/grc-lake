@@ -84,10 +84,10 @@
       "map": {
         "1": "open",
         "2": "open",
-        "3": "observed",
+        "3": "not_evaluated",
         "4": "pass"
       },
-      "default": "observed"
+      "default": "not_evaluated"
     },
     "evidence_ref": {
       "column": "finding_info.src_url"

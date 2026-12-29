@@ -83,10 +83,10 @@
       "column": "compliance.status_id",
       "map": {
         "1": "pass",
-        "2": "observed",
+        "2": "not_evaluated",
         "3": "open"
       },
-      "default": "observed"
+      "default": "not_evaluated"
     },
     "evidence_ref": {
       "column": "finding_info.src_url"

@@ -272,7 +272,7 @@ def _cloudtrail_console_login(**changes: Any) -> dict[str, Any]:
     [
         ({}, "pass"),
         ({"is_mfa": False}, "open"),
-        ({"is_mfa": None}, "observed"),
+        ({"is_mfa": None}, "not_evaluated"),
         ({"status": "Failure"}, "observed"),
         ({"status": None}, "observed"),
         ({"status_id": 0}, "observed"),
@@ -306,8 +306,8 @@ def test_authentication_rules_judge_only_successful_logons_by_mfa() -> None:
         "syn-auth-0002": ("open", ["SG-IDENTITY-001", "SG-MFASIGNIN-001"], "sign_in_without_mfa"),
         # a failed sign-in records an attempt, not control effectiveness
         "syn-auth-0003": ("observed", [], None),
-        # the source did not say whether MFA was used
-        "syn-auth-0004": ("observed", [], None),
+        # the source did not say whether MFA was used, so nobody can call it a pass
+        "syn-auth-0004": ("not_evaluated", ["SG-IDENTITY-001", "SG-MFASIGNIN-001"], "sign_in_with_unknown_mfa"),
         # a logoff says nothing about how the session was authenticated
         "syn-auth-0005": ("observed", [], None),
     }
@@ -368,8 +368,8 @@ def test_finding_rules_bind_translated_resources_to_the_fitting_safeguard() -> N
     assert outcomes("ocsf/vulnerability_finding") == {
         "syn-vuln-0001": ("open", [VULN_SG, "SG-VULNFINDINGS-001"], "vulnerability_management", "host"),
         "syn-vuln-0002": ("pass", [VULN_SG, "SG-VULNFINDINGS-001"], "vulnerability_management", "container_image"),
-        # suppressed: bound, but an observation supplies no verdict
-        "syn-vuln-0003": ("observed", [VULN_SG, "SG-VULNFINDINGS-001"], "vulnerability_management", "host"),
+        # suppressed: someone hid the finding, which does not show it was fixed
+        "syn-vuln-0003": ("not_evaluated", [VULN_SG, "SG-VULNFINDINGS-001"], "vulnerability_management", "host"),
         # no clear catalog equivalent: the vendor type passes through and nothing is bound
         "syn-vuln-0004": ("open", [], None, "AwsLambdaFunction"),
     }
@@ -380,7 +380,12 @@ def test_finding_rules_bind_translated_resources_to_the_fitting_safeguard() -> N
         # translated, but the baseline safeguard does not list s3_bucket
         "syn-comp-0003": ("pass", [], None, "s3_bucket"),
         "syn-comp-0004": ("open", [], None, "AwsAccount"),
-        "syn-comp-0005": ("observed", [BASELINE_SG, "SG-CONFIGCHECK-001"], "configuration_baseline", "host"),  # Warning
+        "syn-comp-0005": (
+            "not_evaluated",
+            [BASELINE_SG, "SG-CONFIGCHECK-001"],
+            "configuration_baseline",
+            "host",
+        ),  # Warning
         "syn-comp-0006": ("pass", [BASELINE_SG, "SG-CONFIGCHECK-001"], "configuration_baseline", "host"),
     }
     # a threat detection is not a monitoring failure, so it binds nothing
@@ -439,7 +444,7 @@ def test_preset_rules_bind_catalog_safeguards_that_apply_to_the_asset_type() -> 
                 for member in safeguards[safeguard_id]["satisfies"]
             }
             assert set(controls) <= members, (name, rule["name"], set(controls) - members)
-    assert bound == 26
+    assert bound == 30
 
 
 @pytest.mark.parametrize(
@@ -525,6 +530,7 @@ def test_ocsf_rows_reach_the_ccf_assessment_through_sync_and_pipeline(tmp_path: 
     assert {key: row["status"] for key, row in by_asset.items()} == {
         ("SG-IDENTITY-001", "user-alice"): "not_evaluated",
         ("SG-IDENTITY-001", "user-bob"): "not_evaluated",
+        ("SG-IDENTITY-001", "user-dave"): "not_evaluated",
         ("SG-IDENTITY-002", "user-build-bot"): "not_evaluated",
         ("SG-IDENTITY-002", "group-admins"): "not_evaluated",
         ("SG-IDENTITY-002", "group-readers"): "not_evaluated",
@@ -535,9 +541,9 @@ def test_ocsf_rows_reach_the_ccf_assessment_through_sync_and_pipeline(tmp_path: 
     safeguards = {row["safeguard_id"]: row for row in assessment["safeguards"]}
     identity = safeguards["SG-IDENTITY-001"]
     assert identity["status"] == "not_evaluated"
-    # carol, dave, erin, frank, build-bot, and the three groups were observed without MFA
+    # carol, erin, frank, build-bot, and the three groups were observed without MFA
     # evidence: never silently passed
-    assert (identity["assessed_asset_count"], identity["unassessed_asset_count"]) == (2, 8)
+    assert (identity["assessed_asset_count"], identity["unassessed_asset_count"]) == (3, 7)
     assert identity["invalid_binding_count"] == 0
     review = safeguards["SG-IDENTITY-002"]
     assert review["status"] == "not_evaluated"
@@ -1049,3 +1055,41 @@ def test_every_resource_of_a_failing_finding_fails_in_the_assessment(tmp_path: P
         for item in assessment["asset_results"]
         if item["safeguard_id"] == "SG-VULNFINDINGS-001"
     } == {EC2_A: "fail", EC2_B: "fail", EC2_C: "pass"}
+
+
+@pytest.mark.parametrize("name", [*CURRENT_FINDING_PRESETS, "ocsf/compliance_finding", "ocsf/vulnerability_finding"])
+@pytest.mark.parametrize("state", [None, 0, 2, 3, 5, 6, 99])
+def test_an_unresolved_finding_state_blocks_the_pass_another_finding_supports(
+    tmp_path: Path, name: str, state: int | None
+) -> None:
+    from security_lakehouse.io import write_jsonl
+
+    compliance = "compliance" in name
+    if state == (3 if compliance else 2):
+        pytest.skip("this code is a reported failure, not an unresolved state")
+    now = datetime.now(UTC)
+    current = name if name in CURRENT_FINDING_PRESETS else f"{name}_1_3"
+    host = {"uid": EC2_A, "type": "AwsEc2Instance"}
+    rows = [_finding_1_10(current, host, failing=False) for _ in range(2)]
+    if compliance:
+        rows[1]["compliance"] = {"control": "EC2.9", "status_id": state}
+    else:
+        rows[1]["status_id"] = state
+    for index, row in enumerate(rows):
+        row.update(finding_info={"uid": f"finding-{index}"}, time_dt=(now - timedelta(hours=1)).isoformat())
+        row["resource"] = host
+    result = map_rows(_preset(name), rows, collected_at=now)
+    assert [event["status"] for event in result.events] == ["pass", "not_evaluated"]
+    raw = tmp_path / "raw.jsonl"
+    write_jsonl(raw, result.events)
+    run_pipeline(raw, tmp_path / "out", tenant_id="platform-tenant")
+    narrow = "SG-CONFIGCHECK-001" if compliance else "SG-VULNFINDINGS-001"
+    assessment = read_json(tmp_path / "out" / "gold/ccf_assessment.json")
+    assert [r["status"] for r in assessment["asset_results"] if r["safeguard_id"] == narrow] == ["not_evaluated"]
+
+
+@pytest.mark.parametrize("success", [{"status_id": 1}, {"status_id": None, "status": "Success"}])
+def test_a_successful_sign_in_that_does_not_say_whether_mfa_was_used_needs_review(success: dict[str, Any]) -> None:
+    row = _event_1_10(3002, user={"uid": "u-1"}, **success)
+    [event] = map_rows(_preset("ocsf/authentication"), [row], collected_at=COLLECTED).events
+    assert _outcome(event)[:2] == ("not_evaluated", ["SG-IDENTITY-001", "SG-MFASIGNIN-001"])

@@ -387,6 +387,10 @@ An Update event that shows a grant only in `updated_user` or `updated_group` sta
 `observed`. Class and activity numbers follow the
 [1.10.0 schema](https://schema.ocsf.io/1.10.0/).
 
+Any other finding state is `not_evaluated`: suppressed, archived, deleted, unknown or
+missing, and a compliance `Warning`. None of these shows that the problem was fixed,
+so each blocks a pass that another finding on the same asset would support.
+
 Severity comes from OCSF `severity_id` (1 Informational → info, 2 → low,
 3 → medium, 4 → high, 5 Critical and 6 Fatal → critical; 0 and 99 → info). Control
 hints are ids from `controls/catalog.json`. Security Hub `compliance.control`
@@ -464,6 +468,7 @@ The binding asserts only what the event shows:
 | ---------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------- |
 | `ocsf/authentication`        | `mfa_sign_in`                  | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` true                                                                     | `pass`                             | `SG-IDENTITY-001`, `SG-MFASIGNIN-001`                   |
 | `ocsf/authentication`        | `sign_in_without_mfa`          | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` false                                                                    | `open` (medium)                    | `SG-IDENTITY-001`, `SG-MFASIGNIN-001`                   |
+| `ocsf/authentication`        | `sign_in_with_unknown_mfa`     | `activity_id` 1 Logon, `status_id` 1 Success, no `is_mfa` value                                                                 | `not_evaluated`                    | `SG-IDENTITY-001`, `SG-MFASIGNIN-001`                   |
 | `ocsf/account_change`        | `privilege_grant`              | `activity_id` 7 Attach Policy, `status_id` 1 Success                                                                            | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
 | `ocsf/group_management`      | `group_privilege_grant`        | `activity_id` 1, 3, 7, 10 or 12 (assign privileges, add user or subgroup, attach policies, assign roles), `status_id` 1 Success | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
 | `ocsf/group_management`      | `group_update_with_privileges` | `activity_id` 9 Update that lists `privileges`, `status_id` 1 Success                                                           | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
@@ -478,12 +483,11 @@ The `_1_3` finding presets apply the same rules to each entry in `resources`.
 
 All other rows remain `observed` or keep their finding status, carry the
 preset's control hints, and bind no safeguard. That includes failed sign-ins,
-logons with no `is_mfa` value, logoffs, failed grants, other account lifecycle
+logoffs, failed grants, other account lifecycle
 changes, group removals and creations, all API activity, all detection findings,
 and findings on resource types the rules do not list.
 When a sign-in has no `status_id`, as in the published CloudTrail mapping, the
-`mfa_sign_in_status_text` and `sign_in_without_mfa_status_text` rules apply the
-same outcomes to `status` `Success`. A `status_id` that is present always decides.
+`*_status_text` rules apply the same outcomes to `status` `Success`. A `status_id` that is present always decides.
 A failed sign-in records an attempt, not a failed control. Once the evidence
 contract is reviewed, a user passes only when every retained successful logon for that user used MFA. That does not show
 MFA is enforced on paths the source never recorded. One successful logon
