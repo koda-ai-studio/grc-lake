@@ -1171,25 +1171,38 @@ def _substitute_variables(
 ) -> dict[str, Any]:
     """Replace ``{{nodeId.output.field}}`` and ``{{item.field}}`` in string params.
 
-    Substituted values can hold vendor text, so any ``{{`` in them is broken up:
-    evidence must never introduce a ``{{secret.NAME}}`` token that resolves later.
+    Substituted values can hold vendor text, so a ``{{secret.NAME}}`` token that
+    contains any of it is broken up; only tokens the author wrote whole resolve.
     """
+
+    def substitute(text: str) -> str:
+        parts: list[str] = []
+        inserted: list[tuple[int, int]] = []
+        length = end = 0
+        for match in _VAR_RE.finditer(text):
+            literal = text[end : match.start()]
+            source = outputs_by_node.get(match.group(1)) if match.group(1) else item
+            if source:
+                replacement = source.get(match.group(2))
+                value = "" if replacement is None else str(replacement)
+            else:
+                value = match.group(0)
+            start = length + len(literal)
+            length = start + len(value)
+            inserted.append((start, length))
+            parts += [literal, value]
+            end = match.end()
+        parts.append(text[end:])
+
+        def guard(token: re.Match[str]) -> str:
+            tainted = any(start < token.end() and stop > token.start() for start, stop in inserted)
+            return "{ " + token.group(0)[1:] if tainted else token.group(0)
+
+        return _SECRET_RE.sub(guard, "".join(parts))
 
     def resolve(value: Any) -> Any:
         if isinstance(value, str):
-
-            def repl(match: re.Match[str]) -> str:
-                node_id = match.group(1)
-                field = match.group(2)
-                source = outputs_by_node.get(node_id) if node_id else item
-                if not source:
-                    return match.group(0)
-                replacement = source.get(field)
-                if replacement is None:
-                    return ""
-                return str(replacement).replace("{{", "{ {")
-
-            return _VAR_RE.sub(repl, value)
+            return substitute(value)
         if isinstance(value, list):
             return [resolve(entry) for entry in value]
         if isinstance(value, dict):
@@ -1414,8 +1427,12 @@ def _run_for_each(
         entry: dict[str, Any] = {"item": item.get("violation_id") or item.get("task_id")}
         try:
             params = _substitute_variables(raw_params, outputs_by_node, item)
-            entry["output"] = run_action(lake_dir, node_type=node_type, params=params, **action_options)
+            output = run_action(lake_dir, node_type=node_type, params=params, **action_options)
+            entry["output"] = output
             entry["result"] = "ok"
+            if output.get("ok") is False:
+                entry["result"] = "error"
+                entry["error"] = output.get("error") or f"HTTP {output.get('status_code')}"
         except Exception as exc:  # noqa: BLE001
             entry["result"] = "error"
             entry["error"] = _node_failure_reason(exc)
@@ -1448,7 +1465,13 @@ def _execute_workflow_nodes(
     results_by_node = dict(initial_results or {})
     any_failed = any(entry.get("result") == "error" for entry in node_results)
     failed_nodes = {entry["node_id"] for entry in node_results if entry.get("result") == "error"}
-    blocked = {entry["node_id"] for entry in node_results if entry.get("result") == "skipped"}
+    # A branch that was not taken is skipped too, but only these block what follows.
+    blocked = {
+        entry["node_id"]
+        for entry in node_results
+        if entry.get("result") == "skipped"
+        and (entry.get("node_type") == "gate.approval" or str(entry.get("reason") or "").startswith("upstream node "))
+    }
     started = start_after_node_id is None
     awaiting_approval = False
     pending_node_id: str | None = None

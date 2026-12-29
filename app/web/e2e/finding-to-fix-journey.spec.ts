@@ -298,3 +298,61 @@ for (const route of ["violations", "remediation", "controls"]) {
     await expectNoHorizontalOverflow(page);
   });
 }
+
+test("a finding that already has an open task says so before another is added", async ({
+  page,
+  request,
+}) => {
+  const finding = await findingFor(request, "SOC2-CC7.1");
+  const id = String(finding.violation_id);
+  const created = await request.post("/api/v1/remediation/tasks", {
+    data: { title: "Patch the reported hosts", violation_id: id },
+  });
+  expect(created.ok()).toBeTruthy();
+  const taskId = (await created.json()).data.id;
+  const others = (
+    await (await request.get("/api/v1/remediation/tasks")).json()
+  ).data.filter(
+    (task: { id: string; violation_id?: string; status: string }) =>
+      task.id !== taskId &&
+      task.violation_id === id &&
+      !["resolved", "dismissed"].includes(task.status),
+  ).length;
+
+  const url = `/console/remediation/?finding=${encodeURIComponent(id)}&title=Again`;
+  await page.goto(url);
+  const count = others + 1;
+  await expect(
+    page.getByText(
+      count === 1
+        ? "This finding already has an open task."
+        : `This finding already has ${count} open tasks.`,
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add task" })).toBeEnabled();
+
+  await page.goto("/console/remediation/?finding=unknown-finding&title=First");
+  await expect(page.getByText("unknown-finding")).toBeVisible();
+  await expect(page.getByText(/already has/)).toHaveCount(0);
+
+  // A linked task closes only through an evidence retest, so it offers no Dismiss.
+  await page.goto("/console/remediation/");
+  const linked = page.getByTestId(`task-${taskId}`);
+  await expect(linked.getByRole("button", { name: "Resolve" })).toBeVisible();
+  await expect(linked.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+
+  await page.route(`**/api/v1/remediation/tasks/${taskId}/verify`, (route) =>
+    route.fulfill({
+      status: 400,
+      json: {
+        errors: [{ detail: "the record that failed was not collected again" }],
+      },
+    }),
+  );
+  await linked.getByRole("button", { name: "Resolve" }).click();
+  const modal = page.getByRole("dialog", { name: "Resolve task" });
+  await modal.getByRole("button", { name: "Verify and resolve" }).click();
+  await expect(modal.getByRole("alert")).toContainText(
+    "the record that failed was not collected again",
+  );
+});

@@ -5,6 +5,11 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Fix evidence text with extra or split braces still resolving a `{{secret.NAME}}` token in an outbound workflow message. Only tokens the workflow author wrote whole are resolved
+- Fix a fix task closing on other assets' evidence. A task opened from a finding now needs that same record collected again and passing. If the record is gone, the reviewer must say why and the receipt records `finding_retested: false`
+- Fix a repeated workflow step reporting success when the receiver refused the message, retests stopping at the oldest open tasks, tasks being created where no organization could see them, and a branch not taken blocking later steps after an approval. Opening many tasks no longer regroups every finding for each one
+- Hide who started, approved or reconciled a workflow run from auditors, as `actor` already was
+- Show when a finding already has an open fix task, show why a task could not be verified, remove a Dismiss button that linked tasks always refused, and list 12 sources per page on **Connections**
 - Add `grc-lake opencontrol export`, which writes reviewed safeguard mappings, framework requirements and certification lists as OpenControl YAML files. Proposed mappings are never listed as satisfied, and the export makes no claim that a control is implemented.
 - Read findings from OCSF 1.3 to 1.10, which list `resources` instead of one `resource`, with the `ocsf/compliance_finding_1_3` and `ocsf/vulnerability_finding_1_3` presets. A finding on several resources becomes evidence for each one through the new `source.expand` mapping option. Add `ocsf/user_management` and `ocsf/role_management` for the classes that replace Account Change in OCSF 1.9.
 - Fix the `ocsf/group_management` preset recording OCSF 1.9 grants (add subgroup, attach policies, assign roles) as plain observations. They now block an access review pass until reviewed, as other grants do.

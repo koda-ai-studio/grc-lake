@@ -136,7 +136,7 @@ export default function ConnectorsPage() {
   const [linkSessionId, setLinkSessionId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
-  const pageSize = 6;
+  const pageSize = 12;
   const [viewFilter, setViewFilter] = useState<ViewFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
   const [selected, setSelected] = useState<ConnectorView | null>(null);

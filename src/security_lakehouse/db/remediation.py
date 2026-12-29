@@ -8,6 +8,7 @@ read time from ``due_at`` rather than stored, so it is always correct.
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
@@ -95,6 +96,18 @@ def list_tasks(
     )
     stmt = apply_pagination(stmt.order_by(RemediationTask.created_at.desc()), limit=limit, offset=offset)
     return list(session.scalars(stmt))
+
+
+def open_tasks(
+    session: Session, *, tenant_id: str, violation_ids: Collection[str] | None = None
+) -> list[RemediationTask]:
+    """Tasks still to be closed, oldest first, optionally only those for the given findings."""
+    stmt = select(RemediationTask).where(
+        RemediationTask.tenant_id == tenant_id, RemediationTask.status.not_in(REMEDIATION_CLOSED)
+    )
+    if violation_ids is not None:
+        stmt = stmt.where(RemediationTask.violation_id.in_(violation_ids))
+    return list(session.scalars(stmt.order_by(RemediationTask.created_at)))
 
 
 def count_tasks(

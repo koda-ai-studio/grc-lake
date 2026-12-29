@@ -409,6 +409,178 @@ def test_a_retest_that_cannot_run_says_why(env):
     assert "owned by this tenant" in retest["error"]
 
 
+@pytest.mark.parametrize(
+    ("template", "item"),
+    [
+        ("Fix {{item.a}}", {"a": "{{secret.DB}}"}),
+        ("Fix {{item.a}}", {"a": "{{{secret.DB}}}"}),
+        ("Fix {{item.a}}", {"a": "{{{{{secret.DB}}}}}"}),
+        ("{{item.a}}{{item.b}}", {"a": "x{", "b": "{secret.DB}}"}),
+        ("{{item.a}}{{item.b}}", {"a": "{{secret.", "b": "DB}}"}),
+        ("{ {{item.a}}", {"a": "{ {{ secret.DB }}"}),
+        ("{{secret.{{item.a}}}}", {"a": "DB"}),
+        ("{{hook.output.response_snippet}}", {}),
+    ],
+)
+def test_substituted_text_never_forms_a_secret_token(template, item):
+    outputs = {"hook": {"response_snippet": '{"note": "{{{secret.DB}}"}'}}
+    text = workflows._substitute_variables({"text": template}, outputs, item)["text"]
+    assert not workflows._SECRET_RE.search(text)
+
+
+def test_substitution_keeps_json_and_the_authors_own_secrets():
+    outputs = {"hook": {"response_snippet": '{"a": {"b": {}}}'}}
+    params = {
+        "body": '{"token": "{{secret.DB}}", "reply": {{hook.output.response_snippet}}, "x": "{{item.a}}{{secret.DB}}"}'
+    }
+    text = workflows._substitute_variables(params, outputs, {"a": "{"})["body"]
+    assert text == '{"token": "{{secret.DB}}", "reply": {"a": {"b": {}}}, "x": "{{{secret.DB}}"}'
+
+
+def test_a_task_is_not_ready_when_its_own_asset_was_not_retested(env):
+    from security_lakehouse.remediation_verification import verify_task
+
+    _loop_to_tasks(env)
+    env.backdate()
+    env.publish(("asset-b", "passed", "info"), minutes_ago=0.5)
+    retest = _result(_run(env.lake), "retest")["output"]
+    assert [row["violation_id"].endswith(":evt-asset-b") for row in retest["items"]] == [True]
+    assert [row["reason"] for row in retest["not_ready"]] == ["the record that failed was not collected again"]
+    options = {"tenant_id": env.tenant, "reviewer_id": "r", "reviewer": "r@example.test"}
+    with session_scope(env.app.state.sessionmaker) as session:
+        missing = retest["not_ready"][0]["task_id"]
+        with pytest.raises(ValueError, match="not collected again.*note"):
+            verify_task(session, env.lake, task_id=missing, **options)
+        closed = verify_task(session, env.lake, task_id=missing, note="The server was retired.", **options)
+        ready = verify_task(session, env.lake, task_id=retest["items"][0]["task_id"], **options)
+        receipts = [json.loads(task.verification_history)[0] for task in (closed, ready)]
+    assert [receipt["finding_retested"] for receipt in receipts] == [False, True]
+
+
+def test_a_note_cannot_close_a_task_whose_record_came_back_without_a_pass(env):
+    from security_lakehouse.remediation_verification import verify_task
+
+    _loop_to_tasks(env)
+    env.backdate()
+    env.publish(("asset-a", "observed", "info"), ("asset-b", "passed", "info"), minutes_ago=0.5)
+    task_id = next(row["id"] for row in env.tasks() if row["violation_id"].endswith(":evt-asset-a"))
+    with (
+        session_scope(env.app.state.sessionmaker) as session,
+        pytest.raises(ValueError, match="does not pass|must pass"),
+    ):
+        verify_task(
+            session,
+            env.lake,
+            tenant_id=env.tenant,
+            task_id=task_id,
+            reviewer_id="r",
+            reviewer="r@example.test",
+            note="Trust me.",
+        )
+
+
+def test_new_tasks_are_retested_even_when_older_ones_stay_open(env):
+    _loop_to_tasks(env)
+    env.backdate()
+    oldest = env.tasks()[-1]["violation_id"].rpartition(":evt-")[2]
+    env.publish(
+        *((asset, "failed" if asset == oldest else "passed", "critical") for asset in ("asset-a", "asset-b")),
+        minutes_ago=0.5,
+    )
+    with session_scope(env.app.state.sessionmaker) as session:
+        rows = {
+            row.violation_id.rpartition(":evt-")[2]: row
+            for row in remediation.list_tasks(session, tenant_id=env.tenant)
+        }
+        for asset, row in rows.items():
+            row.control_id = "SOC2-CC6.1" if asset == oldest else "SOC2-CC6.2"
+    retest = workflows.run_action(env.lake, node_type="check.task_retests", params={"limit": 1})
+    assert retest["ready_count"] + retest["not_ready_count"] == retest["open_task_count"] == 2
+
+
+def test_a_delivery_the_receiver_refused_is_an_error_in_a_repeat(env, monkeypatch):
+    refused = {**_OK_RESPONSE, "ok": False, "status_code": 500, "error": "HTTP 500"}
+    monkeypatch.setattr(workflows, "_http_post", lambda url, **kw: refused)
+    env.publish(("asset-a", "failed", "critical"))
+    _save(
+        env.lake,
+        [
+            _node("find", "check.open_findings"),
+            _node("say", "action.slack", {"webhook_url": "https://hooks.example.test", "text": "x"}, for_each="find"),
+        ],
+        [_edge("find", "say")],
+    )
+    output = _result(_run(env.lake), "say")["output"]
+    assert (output["ok_count"], output["error_count"], output["passed"]) == (0, 1, False)
+    assert output["results"][0]["error"] == "HTTP 500"
+
+
+def test_tasks_are_refused_for_an_organization_the_server_does_not_have(env):
+    env.publish(("asset-a", "failed", "critical"))
+    violation = workflows.run_action(env.lake, node_type="check.open_findings")["items"][0]["violation_id"]
+    with server_execution("missing-organization"), pytest.raises(ValueError, match="--all-tenants"):
+        workflows.run_action(env.lake, node_type="action.create_task", params={"violation_id": violation})
+    assert env.tasks() == []
+
+
+def test_auditors_do_not_see_who_ran_or_approved_a_workflow(env):
+    from security_lakehouse.data_policy import redact_payload
+
+    env.publish(("asset-a", "failed", "critical"))
+    _save(env.lake)
+    preview = _run(env.lake, dry_run=True)
+    paused = _run(env.lake)
+    workflows.approve_workflow_run(env.lake, run_id=paused["run_id"], actor=APPROVER)
+    seen = json.dumps(redact_payload([preview, *workflows.list_runs(env.lake)], role="auditor"))
+    assert STARTER not in seen
+    assert APPROVER not in seen
+    assert "asset-a-team" not in seen
+
+
+@pytest.mark.parametrize("gate", ["gate.approval", "trigger.cron"])
+def test_a_branch_not_taken_does_not_block_steps_after_an_approval(tmp_path, gate):
+    _save(
+        tmp_path,
+        [
+            _node("check", "check.control_pass", {"control_id": "SOC2-CC6.1"}),
+            _node("notify", "action.assign_owner", {"violation_id": "v", "assignee": "a"}),
+            _node("pause", gate),
+            _node("join", "action.assign_owner", {"violation_id": "w", "assignee": "a"}),
+        ],
+        [
+            _edge("check", "notify", "passed"),
+            _edge("check", "pause", "failed"),
+            _edge("notify", "join"),
+            _edge("pause", "join"),
+        ],
+    )
+    run = _run(tmp_path)
+    if gate == "gate.approval":
+        run = workflows.approve_workflow_run(tmp_path, run_id=run["run_id"], actor=APPROVER)
+    assert _result(run, "notify")["result"] == "skipped"
+    assert _result(run, "join")["result"] == "ok"
+
+
+def test_opening_many_tasks_does_not_regroup_findings_or_load_unrelated_tasks(env, monkeypatch):
+    from security_lakehouse import workflow_remediation
+
+    reads: list[Path] = []
+    real = workflow_remediation.violations_with_framework
+    monkeypatch.setattr(
+        workflow_remediation, "violations_with_framework", lambda lake: reads.append(lake) or real(lake)
+    )
+    monkeypatch.setattr(remediation, "list_tasks", lambda *args, **kwargs: pytest.fail("loaded every task"))
+    env.publish(*((f"asset-{number}", "failed", "critical") for number in range(4)))
+    found = workflow_remediation._failing_records(env.lake)
+    for record in found * 2:
+        workflows.run_action(
+            env.lake, node_type="action.create_task", params={"violation_id": record["violation_ids"][-1]}
+        )
+    monkeypatch.undo()
+    assert len(env.tasks()) == len(found) == 4
+    assert len(reads) == 1
+
+
 def test_the_task_steps_do_not_import_their_callers():
     """Counts imports inside functions too: a hidden cycle is still a cycle."""
     import ast

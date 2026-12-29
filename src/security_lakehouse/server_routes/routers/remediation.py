@@ -133,6 +133,7 @@ def build_remediation_router(*, lake_for: Callable[[Identity], Path]) -> APIRout
                 task_id=task_id,
                 reviewer_id=identity.user_id,
                 reviewer=identity.email,
+                note=body.resolution_note or "",
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

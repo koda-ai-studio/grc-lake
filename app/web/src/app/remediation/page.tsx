@@ -32,6 +32,7 @@ import {
   useSetEvidenceRequestStatusMutation,
   useUpdateTaskMutation,
 } from "@/lib/api/hooks";
+import { ApiError } from "@/lib/api/client";
 import type {
   ControlExceptionItem,
   EvidenceRequestItem,
@@ -103,13 +104,13 @@ function ResolutionNote({ note }: { note: string }) {
 function ResolveTaskModal({
   task,
   pending,
-  failed,
+  error,
   onCancel,
   onConfirm,
 }: {
   task: RemediationTask | null;
   pending: boolean;
-  failed: boolean;
+  error: Error | null;
   onCancel: () => void;
   onConfirm: (note: string) => void;
 }) {
@@ -152,14 +153,22 @@ function ResolveTaskModal({
       </label>
       <p className="mt-2 text-xs text-muted">
         Optional, but reviewers and auditors use it as proof of the fix.
+        {task?.violation_id
+          ? " Required when the record that failed is gone, for example because the asset was removed."
+          : ""}
       </p>
-      {failed && (
+      {error && (
         <p
           role="alert"
           className="mt-3 rounded-lg bg-danger-bg p-3 text-sm text-danger-fg"
         >
           Unable to resolve task. A control manager must verify fresh passing
           evidence collected after task creation. Your note is still here.
+          {error instanceof ApiError && error.status === 400 && (
+            <span className="mt-1 block">
+              Reason: {error.message.split(" -> ").slice(1).join(" -> ")}
+            </span>
+          )}
         </p>
       )}
     </Modal>
@@ -203,6 +212,15 @@ function TasksSection() {
     if (selectedOwner) set.add(selectedOwner);
     return [...set].sort();
   }, [allTasks.data, selectedOwner]);
+
+  const openTasksForFinding = findingId
+    ? (allTasks.data ?? []).filter(
+        (task) =>
+          task.violation_id === findingId &&
+          task.status !== "resolved" &&
+          task.status !== "dismissed",
+      ).length
+    : 0;
 
   const setParam = (key: string, value: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -319,6 +337,13 @@ function TasksSection() {
             >
               Unlink
             </button>
+            {openTasksForFinding > 0 && (
+              <span role="status" className="font-medium text-warning-fg">
+                {openTasksForFinding === 1
+                  ? "This finding already has an open task."
+                  : `This finding already has ${openTasksForFinding} open tasks.`}
+              </span>
+            )}
           </span>
         )}
         <input
@@ -452,6 +477,11 @@ function TasksSection() {
                           task.verification_history.length - 1
                         ].generation.generation_id
                       }
+                      {task.verification_history[
+                        task.verification_history.length - 1
+                      ].finding_retested === false
+                        ? ". The finding itself was not retested."
+                        : ""}
                     </p>
                   ) : null}
                   {task.status === "resolved" && task.resolution_note && (
@@ -480,20 +510,22 @@ function TasksSection() {
                     >
                       Resolve
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={!canWrite}
-                      className="font-medium text-muted hover:text-ink"
-                      onClick={() =>
-                        update.mutate({
-                          id: task.id,
-                          payload: { status: "dismissed" },
-                        })
-                      }
-                    >
-                      Dismiss
-                    </Button>
+                    {!task.control_id && !task.violation_id && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={!canWrite}
+                        className="font-medium text-muted hover:text-ink"
+                        onClick={() =>
+                          update.mutate({
+                            id: task.id,
+                            payload: { status: "dismissed" },
+                          })
+                        }
+                      >
+                        Dismiss
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -504,7 +536,7 @@ function TasksSection() {
       <ResolveTaskModal
         task={resolving}
         pending={resolveMutation.isPending || verifyMutation.isPending}
-        failed={resolveMutation.isError || verifyMutation.isError}
+        error={resolveMutation.error ?? verifyMutation.error}
         onCancel={() => setResolving(null)}
         onConfirm={confirmResolve}
       />
