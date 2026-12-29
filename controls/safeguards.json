@@ -54281,7 +54281,7 @@
         {
           "control_id": "NIST-800-53-SI-2",
           "framework_id": "nist-800-53-rev5",
-          "role": "primary",
+          "role": "supporting",
           "review_status": "proposed",
           "control_version": "1.0.0",
           "mapping_source": {
@@ -54290,12 +54290,12 @@
             "sha256": "01f37cf90ea99d92242c936cbfbdebcc338eef1f71454e2acac36cc56e9bc062",
             "locator": "control si-2; statement, parameters, assessment-objective and assessment-method parts"
           },
-          "mapping_rationale": "Proposed partial operating evidence; requires human requirement-text review and additional scope and assessment evidence before equivalence can be claimed."
+          "mapping_rationale": "Supporting evidence only. Open or closed findings do not show that updates are tested, installed within a set time, or managed as configuration changes."
         },
         {
           "control_id": "NIST-800-53-RA-5",
           "framework_id": "nist-800-53-rev5",
-          "role": "equivalent",
+          "role": "supporting",
           "review_status": "proposed",
           "control_version": "1.0.0",
           "mapping_source": {
@@ -54304,23 +54304,23 @@
             "sha256": "01f37cf90ea99d92242c936cbfbdebcc338eef1f71454e2acac36cc56e9bc062",
             "locator": "control ra-5; statement, parameters, assessment-objective and assessment-method parts"
           },
-          "mapping_rationale": "Proposed partial operating evidence; requires human requirement-text review and additional scope and assessment evidence before equivalence can be claimed."
+          "mapping_rationale": "Supporting evidence only. Open or closed findings do not show scan coverage and frequency, analysis, or remediation within set times."
         },
         {
           "control_id": "SOC2-CC7.1",
           "framework_id": "soc2",
-          "role": "equivalent",
+          "role": "supporting",
           "review_status": "proposed",
           "control_version": "1.0.0",
-          "mapping_rationale": "Proposed partial operating evidence; requires human requirement-text review and additional scope and assessment evidence before equivalence can be claimed."
+          "mapping_rationale": "Supporting evidence only. Open or closed findings show neither scan coverage and frequency nor remediation within set times. Not compared with the licensed requirement text."
         },
         {
           "control_id": "ISO27001-A.8.8",
           "framework_id": "iso-27001-2022",
-          "role": "equivalent",
+          "role": "supporting",
           "review_status": "proposed",
           "control_version": "1.0.0",
-          "mapping_rationale": "Proposed partial operating evidence; requires human requirement-text review and additional scope and assessment evidence before equivalence can be claimed."
+          "mapping_rationale": "Supporting evidence only. Open or closed findings show neither scan coverage and frequency nor remediation within set times. Not compared with the licensed requirement text."
         }
       ]
     },
@@ -54387,7 +54387,7 @@
         {
           "control_id": "NIST-800-53-CM-6",
           "framework_id": "nist-800-53-rev5",
-          "role": "primary",
+          "role": "supporting",
           "review_status": "proposed",
           "control_version": "1.0.0",
           "mapping_source": {
@@ -54396,7 +54396,7 @@
             "sha256": "01f37cf90ea99d92242c936cbfbdebcc338eef1f71454e2acac36cc56e9bc062",
             "locator": "control cm-6; statement, parameters, assessment-objective and assessment-method parts"
           },
-          "mapping_rationale": "Proposed partial operating evidence; requires human requirement-text review and additional scope and assessment evidence before equivalence can be claimed."
+          "mapping_rationale": "Supporting evidence only. A passing check covers one setting. It does not show documented settings, approved deviations, or control of changes."
         }
       ]
     }

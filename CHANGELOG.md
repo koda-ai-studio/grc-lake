@@ -6,6 +6,7 @@ Python package, Helm chart, and bundled web console.
 ## Unreleased
 
 - Stop showing a control or control test as passing once its evidence has expired, without waiting for the next pipeline run. The API, console, graphs, audit readiness counts, evaluation accuracy, workflow control checks, agent evidence gaps, `assessment tests` and live OSCAL export now re-evaluate control results when evidence changes status, as framework results already do.
+- Relabel the proposed `SG-VULNFINDINGS-001` mappings (SOC 2 CC7.1, ISO 27001 A.8.8, NIST 800-53 RA-5 and SI-2) and the `SG-CONFIGCHECK-001` mapping (NIST 800-53 CM-6) as `supporting`, so a closed finding or a passing configuration check never counts toward a requirement. This covers OCSF, Snyk, AWS, Azure and Google Cloud evidence for these safeguards
 
 ## 0.3.28 - 2026-12-29
 
