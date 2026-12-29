@@ -182,3 +182,28 @@ def test_only_main_exports_shared_build_cache() -> None:
     build = next(step["with"] for step in job["steps"] if step.get("name") == "Build image (no push)")
     assert build["cache-from"] == "type=gha"
     assert build["cache-to"] == "${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}"
+
+
+def test_pull_requests_verify_the_demo_site_without_publishing_it() -> None:
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8"))
+    triggers = workflow[True]
+    assert "pull_request" in triggers
+    assert "pull_request_target" not in triggers
+    assert triggers["push"] == {"branches": ["main"]}
+
+    build = workflow["jobs"]["build"]
+    assert "if" not in build
+    steps = {step.get("name"): step for step in build["steps"]}
+    assert "if" not in steps["Click through the demo as Pages serves it"]
+    assert steps["Upload Pages artifact"]["if"] == "github.event_name != 'pull_request'"
+
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "permissions" not in build
+    deploy = workflow["jobs"]["deploy"]["if"]
+    assert deploy.startswith("github.event_name != 'pull_request' && (")
+
+    concurrency = workflow["concurrency"]
+    assert "github.event.pull_request.number" in concurrency["group"]
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"

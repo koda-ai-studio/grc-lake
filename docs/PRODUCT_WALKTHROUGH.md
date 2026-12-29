@@ -105,8 +105,9 @@ remaining context, and re-enabling a layer restores it. These demo controls do
 not query the full catalog or expand through hidden layers. The local console
 continues to use the assessment API for search and layer-filtered traversal.
 
-The `pages` workflow rebuilds it on every push to `main` and weekly. To
-reproduce it locally:
+The `pages` workflow rebuilds it on every push to `main` and weekly. Pull
+requests build and click through the same site without publishing it, except
+when they change only documentation. To reproduce it locally:
 
 ```bash
 uv sync --frozen --extra dev --extra server
