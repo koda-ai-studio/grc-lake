@@ -438,6 +438,7 @@ def _write_generation(
 def _evaluation_dependencies_sha256(*, lake: Path | None = None, ccf_payload: dict[str, Any] | None = None) -> str:
     from security_lakehouse.ccf_evaluation import EVALUATION_VERSION
     from security_lakehouse.connectors import load_connector_catalog
+    from security_lakehouse.evidence_validity import load_evidence_validity
     from security_lakehouse.mapping_review import effective_safeguards
     from security_lakehouse.programs import load_program_catalog
 
@@ -449,6 +450,7 @@ def _evaluation_dependencies_sha256(*, lake: Path | None = None, ccf_payload: di
             "ccf_evaluation_version": EVALUATION_VERSION,
             "mart_schema_version": MART_SCHEMA_VERSION,
             "freshness": {key: row.get("freshness_slo_minutes") for key, row in load_connector_catalog().items()},
+            "evidence_validity": load_evidence_validity(),
             "programs": load_program_catalog(),
             "safeguards": ccf_payload if ccf_payload is not None else effective_safeguards(lake),
         }

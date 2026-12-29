@@ -7,7 +7,7 @@
     "No connector emits these evidence types. The records have to be imported, or a connector extended.",
     "Every record for a safeguard has to cover the same asset in the same source account.",
     "Every observed asset of the drafted type needs the records. One without them keeps the result at not_evaluated.",
-    "Imported records go stale after one day, and no built-in connector allows longer. Quarterly or annual records need a longer window before adoption.",
+    "Imported records expire on the schedule in controls/evidence_validity.json: approved documents after 366 days, reviews and logs after 92. The four processing check results and the integrity check result have no period, so they go stale after one day.",
     "Adopting a draft changes the safeguard definition, so every reviewed mapping on it, in every framework, needs a new independent review."
   ],
   "drafts": [

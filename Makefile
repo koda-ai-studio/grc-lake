@@ -35,7 +35,7 @@ diff-check: ## Check the current diff for whitespace errors.
 validate: ## Validate sample evidence, connector contracts and catalogs.
 	PYTHONPATH=src $(PYTHON) -m security_lakehouse.cli validate --raw data/raw/security_events.jsonl
 	PYTHONPATH=src $(PYTHON) -m security_lakehouse.cli connectors validate
-	PYTHONPATH=src $(PYTHON) -c "from security_lakehouse.catalog import validate_catalog; from security_lakehouse.programs import validate_program_catalog; from security_lakehouse.policy_templates import validate_policy_template_catalog; errors = validate_catalog() + validate_program_catalog() + validate_policy_template_catalog(); assert not errors, errors"
+	PYTHONPATH=src $(PYTHON) -c "from security_lakehouse.catalog import validate_catalog; from security_lakehouse.evidence_validity import validate_evidence_validity; from security_lakehouse.programs import validate_program_catalog; from security_lakehouse.policy_templates import validate_policy_template_catalog; errors = validate_catalog() + validate_program_catalog() + validate_policy_template_catalog() + validate_evidence_validity(); assert not errors, errors"
 	PYTHONPATH=src $(PYTHON) -m security_lakehouse.cli catalog verify
 
 validate-json: ## Validate checked-in schemas and JSON artifacts.

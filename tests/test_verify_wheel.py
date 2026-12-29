@@ -30,6 +30,7 @@ COMPLETE = {
     "trustops-0.2.0.data/data/connectors/catalog.json": "{}",
     "trustops-0.2.0.data/data/controls/safeguards.json": "{}",
     "trustops-0.2.0.data/data/controls/families.json": "{}",
+    "trustops-0.2.0.data/data/controls/evidence_validity.json": "{}",
     "trustops-0.2.0.data/data/controls/reviews/2026-10-14-source-batches.json": "{}",
     "trustops-0.2.0.data/data/controls/reviews/2026-10-15-soc2-iso-repairs.json": "{}",
     "trustops-0.2.0.data/data/controls/reviews/legacy-unattributed.json": "{}",

@@ -2,7 +2,8 @@
 
 Continuous posture is only useful when the evidence feeding it is current.
 This module turns normalized evidence rows into explicit freshness records
-using source-specific connector SLOs where available.
+using source-specific connector SLOs where available, and the validity period of
+the evidence type for imported records.
 """
 
 from __future__ import annotations
@@ -13,9 +14,11 @@ from typing import Any
 
 from security_lakehouse.connectors import load_connector_catalog
 from security_lakehouse.evidence_eligibility import has_verdict
+from security_lakehouse.evidence_validity import validity_days
 from security_lakehouse.models import instant_sort_key, parse_event_time, utc_iso
 
 STALE_STATUSES = {"stale", "expired", "missing"}
+IMPORTED_CONNECTOR_ID = "managed-local-evidence"
 STATUS_SCORES = {"fresh": 100, "stale": 30, "expired": 0, "missing": 0}
 
 SOURCE_CONNECTOR_ALIASES = {
@@ -94,8 +97,8 @@ def freshness_status_interval(
     """Return ``[since, until)`` around ``evaluated_at`` in which no record changes status.
 
     A record is ``missing`` before its collection time, ``fresh`` until its
-    age passes the SLO in whole minutes, ``stale`` until it passes twice the
-    SLO, then ``expired``; those instants are its only status changes. A bound
+    age passes the limit in whole minutes, ``stale`` until it passes twice the
+    limit, then ``expired``; those instants are its only status changes. A bound
     is ``None`` when no change lies on that side.
     """
     evaluated_at = evaluated_at.astimezone(UTC)
@@ -107,7 +110,9 @@ def freshness_status_interval(
             continue
         collected = parse_event_time(str(collected_raw)).astimezone(UTC)
         slo = int(record["freshness_slo_minutes"])
-        for change in (collected, collected + timedelta(minutes=slo + 1), collected + timedelta(minutes=2 * slo + 1)):
+        expires_raw = record.get("expires_at")
+        expires = parse_event_time(str(expires_raw)) if expires_raw else collected + timedelta(minutes=slo)
+        for change in (collected, expires + timedelta(minutes=1), expires + timedelta(minutes=slo + 1)):
             if change <= evaluated_at:
                 since = change if since is None or change > since else since
             elif until is None or change < until:
@@ -137,7 +142,7 @@ def summarize_source_freshness(records: list[dict[str, Any]]) -> list[dict[str, 
                 "missing_count": statuses["missing"],
                 "evidence_count": len(items),
                 "latest_evidence_at": latest or None,
-                "freshness_slo_minutes": int(items[0].get("freshness_slo_minutes") or 0),
+                "freshness_slo_minutes": min(int(item.get("freshness_slo_minutes") or 0) for item in items),
                 "state": "current" if stale_count == 0 else "action_required",
                 "status": status,
                 "next_action": _next_action(status, source),
@@ -320,7 +325,13 @@ def _freshness_record(
     source = str(row.get("source") or "unknown")
     connector_id = _connector_id_for_source(source, connectors)
     connector = connectors.get(connector_id, {})
-    slo_minutes = int(connector.get("freshness_slo_minutes") or default_slo_minutes)
+    imported = connector_id == IMPORTED_CONNECTOR_ID and not row.get("connector_id")
+    period_days = validity_days(_record_evidence_types(row)) if imported else None
+    slo_minutes = (
+        period_days * 24 * 60
+        if period_days is not None
+        else int(connector.get("freshness_slo_minutes") or default_slo_minutes)
+    )
     collected_at_raw = str(row.get("evidence_collected_at") or row.get("event_time") or "")
     has_evidence = bool(str(row.get("evidence_ref") or "")) and row.get("evidence_available", True)
 
@@ -346,8 +357,12 @@ def _freshness_record(
             "reason": "evidence collection timestamp is in the future",
             "next_action": _next_action("missing", source),
         }
-    age_minutes = int((evaluated_at - collected_at).total_seconds() // 60)
-    expires_at = collected_at + timedelta(minutes=slo_minutes)
+    started_at = collected_at
+    if period_days is not None and row.get("event_time"):
+        # Importing an old record again must not renew the work it describes.
+        started_at = min(collected_at, parse_event_time(str(row["event_time"])).astimezone(UTC))
+    age_minutes = int((evaluated_at - started_at).total_seconds() // 60)
+    expires_at = started_at + timedelta(minutes=slo_minutes)
     if age_minutes <= slo_minutes:
         status = "fresh"
     elif age_minutes <= slo_minutes * 2:
@@ -360,7 +375,7 @@ def _freshness_record(
         "score": STATUS_SCORES[status],
         "age_minutes": age_minutes,
         "expires_at": utc_iso(expires_at),
-        "reason": _reason(status, source, slo_minutes),
+        "reason": _reason(status, source, slo_minutes, period_days),
         "next_action": _next_action(status, source),
     }
 
@@ -409,15 +424,16 @@ def _connector_id_for_source(source: str, connectors: dict[str, dict[str, Any]])
     normalized = source.replace("_", "-")
     if normalized in connectors:
         return normalized
-    return "managed-local-evidence"
+    return IMPORTED_CONNECTOR_ID
 
 
-def _reason(status: str, source: str, slo_minutes: int) -> str:
+def _reason(status: str, source: str, slo_minutes: int, period_days: int | None) -> str:
+    limit = f"{slo_minutes} minute freshness SLO" if period_days is None else f"{period_days} day validity period"
     if status == "fresh":
-        return f"{source} evidence is within the {slo_minutes} minute freshness SLO"
+        return f"{source} evidence is within the {limit}"
     if status == "stale":
-        return f"{source} evidence exceeded the {slo_minutes} minute freshness SLO"
-    return f"{source} evidence exceeded twice the {slo_minutes} minute freshness SLO"
+        return f"{source} evidence exceeded the {limit}"
+    return f"{source} evidence exceeded twice the {limit}"
 
 
 def _source_status(statuses: Counter[str]) -> str:
