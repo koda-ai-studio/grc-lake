@@ -40,7 +40,7 @@ def test_each_safeguard_that_claims_a_requirement_names_exactly_one_primary() ->
             continue
         primaries = [m for m in entry["satisfies"] if m.get("role") == "primary"]
         assert len(primaries) == 1, f"{entry['safeguard_id']} has {len(primaries)} primaries"
-    assert evidence_only == {"SG-MFASIGNIN-001"}
+    assert evidence_only == {"SG-CONFIGCHECK-001", "SG-MFASIGNIN-001", "SG-VULNFINDINGS-001"}
 
 
 def test_a_requirement_needing_two_safeguards_fails_when_either_fails() -> None:

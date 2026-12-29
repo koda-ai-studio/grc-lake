@@ -7,6 +7,7 @@ Python package, Helm chart, and bundled web console.
 
 - Add a read-only PostgreSQL reader (preview), `postgres-evidence-db`. It reads existing tables and views through lake mappings, verifies the server certificate, and fails when row-level security would hide rows. Tested against a local PostgreSQL 16 server only
 - Store UUIDs, network addresses and intervals read from a lake as text, and `NaN` or infinite numbers as missing, instead of failing or writing invalid JSON
+- Relabel the proposed `SG-VULNFINDINGS-001` mappings (SOC 2 CC7.1, ISO 27001 A.8.8, NIST 800-53 RA-5 and SI-2) and the `SG-CONFIGCHECK-001` mapping (NIST 800-53 CM-6) as `supporting`, so a closed finding or a passing configuration check never counts toward a requirement. This covers OCSF, Snyk, AWS, Azure and Google Cloud evidence for these safeguards
 
 ## 0.3.28 - 2026-12-29
 
