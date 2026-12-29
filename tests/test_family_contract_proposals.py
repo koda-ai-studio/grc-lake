@@ -1,6 +1,7 @@
 """Review candidates exercise the evaluator in isolation, never the shipped catalog."""
 
 import csv
+import json
 from pathlib import Path
 
 from security_lakehouse.ccf_contracts import evidence_contract_inventory
@@ -9,11 +10,13 @@ from test_ccf_operational_assessment import normalized
 
 
 def test_family_candidates_cover_inventory_and_block_incomplete_evidence():
-    path = Path(__file__).resolve().parents[1] / "docs/reviews/family-contract-candidates.csv"
-    with path.open(encoding="utf-8", newline="") as stream:
+    reviews = Path(__file__).resolve().parents[1] / "docs/reviews"
+    detailed = json.loads((reviews / "soc2-contract-drafts.json").read_text(encoding="utf-8"))["drafts"]
+    with (reviews / "family-contract-candidates.csv").open(encoding="utf-8", newline="") as stream:
         candidates = list(csv.DictReader(stream))
     inventory = {r["safeguard_id"]: r for r in evidence_contract_inventory()["safeguards"]}
-    assert sorted(c["safeguard_id"] for c in candidates) == sorted(inventory)
+    # Each untyped safeguard has exactly one draft: a detailed SOC 2 one or a worksheet row.
+    assert sorted(c["safeguard_id"] for c in [*candidates, *detailed]) == sorted(inventory)
     for c in candidates:
         sid = c["safeguard_id"]
         asset = c["asset_type"]

@@ -1,0 +1,320 @@
+{
+  "schema": "trustops.contract_drafts.v1",
+  "status": "draft",
+  "framework_id": "soc2",
+  "basis": "Drafted from the shipped safeguard definitions and the catalog's requirement titles, not the full AICPA criteria text. A reviewer has to check the full text.",
+  "adoption_limits": [
+    "No connector emits these evidence types. The records have to be imported, or a connector extended.",
+    "Every record for a safeguard has to cover the same asset in the same source account.",
+    "Every observed asset of the drafted type needs the records. One without them keeps the result at not_evaluated.",
+    "Imported records go stale after one day, and no built-in connector allows longer. Quarterly or annual records need a longer window before adoption.",
+    "Adopting a draft changes the safeguard definition, so every reviewed mapping on it, in every framework, needs a new independent review."
+  ],
+  "drafts": [
+    {
+      "safeguard_id": "SG-PROCESSINGINTEGRITY-001",
+      "definition_digest": "7b711dac800a60e393b5370207588df71513224f2f7c7cf9bc60946b73670eba",
+      "asset_types": ["service"],
+      "evidence": [
+        {
+          "evidence_type": "processing.specification",
+          "shows": "The approved specification for the service's processing: inputs, processing steps, outputs and accuracy objectives.",
+          "requirements": ["SOC2-PI1.1"]
+        },
+        {
+          "evidence_type": "processing.input_validation",
+          "shows": "Results of checks that inputs were complete, accurate and authorized before processing.",
+          "requirements": ["SOC2-PI1.2"]
+        },
+        {
+          "evidence_type": "processing.reconciliation",
+          "shows": "A reconciliation of processed items against accepted inputs, with exceptions and timing.",
+          "requirements": ["SOC2-PI1.3"]
+        },
+        {
+          "evidence_type": "processing.output_validation",
+          "shows": "Results of checks that outputs were complete, accurate and delivered on time.",
+          "requirements": ["SOC2-PI1.4"]
+        },
+        {
+          "evidence_type": "processing.storage_integrity",
+          "shows": "Results of checks that stored inputs, work in progress and outputs were not lost or altered.",
+          "requirements": ["SOC2-PI1.5"]
+        }
+      ],
+      "review_questions": [
+        "One definition answers five requirements, so one missing record holds back all five. Should it be split into one safeguard per requirement?"
+      ],
+      "decision": null
+    },
+    {
+      "safeguard_id": "SG-INPUTVALIDATION-001",
+      "definition_digest": "d30d884b878ea585df6213320dd057dbc8f0db27e75b30e093bd7f6024cbb033",
+      "asset_types": ["service"],
+      "evidence": [
+        {
+          "evidence_type": "input.validation_rules",
+          "shows": "The validation rules for each in-scope input path, with their owner and approval date.",
+          "requirements": ["SOC2-PI1.2"]
+        },
+        {
+          "evidence_type": "input.validation_test",
+          "shows": "Test results showing that incomplete, malformed and unauthorized input is rejected.",
+          "requirements": ["SOC2-PI1.2"]
+        },
+        {
+          "evidence_type": "input.error_handling_test",
+          "shows": "Test results showing that errors do not expose sensitive information.",
+          "requirements": ["SOC2-PI1.2"]
+        }
+      ],
+      "review_questions": [
+        "Does the reviewer accept error-handling evidence as part of this requirement, or only as part of the safeguard's own objective?"
+      ],
+      "decision": null
+    },
+    {
+      "safeguard_id": "SG-INTEGRITYVERIFICATION-001",
+      "definition_digest": "aed7173134e3b63499cb6e00a7490e24fa026ba6a7c0988dccadad2e43f858d5",
+      "asset_types": ["data_store"],
+      "evidence": [
+        {
+          "evidence_type": "integrity.approved_digest",
+          "shows": "The approved checksum or signature for each stored item in scope.",
+          "requirements": ["SOC2-PI1.5"]
+        },
+        {
+          "evidence_type": "integrity.verification_result",
+          "shows": "The result of comparing stored items with their approved checksum or signature.",
+          "requirements": ["SOC2-PI1.5"]
+        }
+      ],
+      "review_questions": [
+        "The current definition also covers software and firmware. Narrowing it to data stores would leave its reviewed NIST CSF and DORA mappings without software evidence. Should software verification become a separate safeguard?"
+      ],
+      "decision": null
+    },
+    {
+      "safeguard_id": "SG-PRIVACYRIGHTS-001",
+      "definition_digest": "47a823cf17b9056c8ea92e61fc8d755ddee1c1ce4a6dc88db2a4624d91e63110",
+      "asset_types": ["service"],
+      "evidence": [
+        {
+          "evidence_type": "privacy.published_notice",
+          "shows": "The privacy notice as published, with its version and effective date.",
+          "requirements": ["SOC2-P1.1"]
+        },
+        {
+          "evidence_type": "privacy.consent_choice",
+          "shows": "Records of the choices offered and the consent given or withdrawn.",
+          "requirements": ["SOC2-P2.1"]
+        },
+        {
+          "evidence_type": "privacy.access_request_log",
+          "shows": "Access requests with received, due and completed dates and their outcome.",
+          "requirements": ["SOC2-P5.1"]
+        },
+        {
+          "evidence_type": "privacy.correction_request_log",
+          "shows": "Correction requests with the decision, any denial reason, what the person was told and the resulting change.",
+          "requirements": ["SOC2-P5.2", "SOC2-P7.1"]
+        },
+        {
+          "evidence_type": "privacy.disclosure_log",
+          "shows": "Disclosures of personal information with recipient, purpose and authorization.",
+          "requirements": ["SOC2-P6.1"]
+        }
+      ],
+      "review_questions": [
+        "Notice, consent and request handling also have their own safeguards. Should this definition keep only authorized disclosure and drop the mappings those safeguards already carry?",
+        "This definition also has a reviewed NIST AI RMF MEASURE 2.10 mapping. Does any of this evidence answer it?"
+      ],
+      "decision": null,
+      "evidence_requirement": "Current records show the published privacy notice, the choices and consent recorded, access and correction requests with their outcomes, and each disclosure with its authorization."
+    },
+    {
+      "safeguard_id": "SG-PRIVACYNOTICE-001",
+      "definition_digest": "01f2bfc54ac768852638410c3fc2e66ad9b900d04de32b2d6ca3e826b5828f19",
+      "asset_types": ["service"],
+      "evidence": [
+        {
+          "evidence_type": "privacy.notice_version",
+          "shows": "The published notice with its version history and approval.",
+          "requirements": ["SOC2-P1.1"]
+        },
+        {
+          "evidence_type": "privacy.notice_change_delivery",
+          "shows": "Records that people were told about material changes to the notice.",
+          "requirements": ["SOC2-P1.1"]
+        },
+        {
+          "evidence_type": "privacy.consent_ledger",
+          "shows": "What each person consented to, when, and how a withdrawal was honored.",
+          "requirements": ["SOC2-P2.1"]
+        }
+      ],
+      "review_questions": [
+        "How should a period with no notice change be recorded, so that it is neither a pass by default nor a permanent gap?"
+      ],
+      "decision": null
+    },
+    {
+      "safeguard_id": "SG-DATASUBJECTRIGHTS-001",
+      "definition_digest": "7feaa64421b47eab167ce9c0868a1b7ad2d88045ba004e3bc7c41e6a247f9eab",
+      "asset_types": ["service"],
+      "evidence": [
+        {
+          "evidence_type": "privacy.request_register",
+          "shows": "Every access and correction request with its type, received date, due date and owner.",
+          "requirements": ["SOC2-P5.1", "SOC2-P5.2"]
+        },
+        {
+          "evidence_type": "privacy.access_fulfillment",
+          "shows": "The outcome of each access request, including identity verification and delivery date.",
+          "requirements": ["SOC2-P5.1"]
+        },
+        {
+          "evidence_type": "privacy.correction_outcome",
+          "shows": "The outcome of each correction request: the change made, or the denial and what the person was told.",
+          "requirements": ["SOC2-P5.2", "SOC2-P7.1"]
+        }
+      ],
+      "review_questions": [
+        "How should a period with no requests be recorded, so that it is neither a pass by default nor a permanent gap?"
+      ],
+      "decision": null
+    },
+    {
+      "safeguard_id": "SG-PROCESSINGRECORDS-001",
+      "definition_digest": "3bb363b04802c32eb7614b5c8e9e5707fc4326e8dbb6c9bab9f1e7b2e5754dc1",
+      "asset_types": ["data_store"],
+      "evidence": [
+        {
+          "evidence_type": "processing.activity_register",
+          "shows": "Each processing activity with its purpose, lawful basis, data categories, recipients and last review date.",
+          "requirements": ["SOC2-P3.1", "SOC2-P4.1"]
+        },
+        {
+          "evidence_type": "processing.collection_review",
+          "shows": "A comparison of the personal information collected with the purposes in the register.",
+          "requirements": ["SOC2-P3.1"]
+        },
+        {
+          "evidence_type": "processing.use_review",
+          "shows": "A comparison of how personal information is used with the purposes in the register.",
+          "requirements": ["SOC2-P4.1"]
+        }
+      ],
+      "review_questions": [
+        "A register alone states intent. Does the reviewer agree that a comparison with actual collection and use is needed?"
+      ],
+      "decision": null
+    },
+    {
+      "safeguard_id": "SG-DATARETENTION-001",
+      "definition_digest": "e0f1f1609acbc634dc62bbdb282cfd707510ee0d57b13d49ec8fc3971f68c8c8",
+      "asset_types": ["data_store"],
+      "evidence": [
+        {
+          "evidence_type": "retention.schedule",
+          "shows": "The approved retention period and legal basis for each data category in the store.",
+          "requirements": ["SOC2-P4.2"]
+        },
+        {
+          "evidence_type": "retention.limit_check",
+          "shows": "The result of checking the store for data held past its retention period.",
+          "requirements": ["SOC2-P4.2"]
+        },
+        {
+          "evidence_type": "retention.disposal_receipt",
+          "shows": "Proof of secure disposal: the data class, method, date and approver.",
+          "requirements": ["SOC2-C1.2", "SOC2-P4.3"]
+        }
+      ],
+      "review_questions": [
+        "The receipt has to state whether the data was confidential, personal or both. Otherwise one receipt could answer the wrong requirement.",
+        "The current evidence text describes equipment sent for off-site maintenance under NIST SP 800-171 3.7.3. Do any other reviewed mappings depend on that text?"
+      ],
+      "decision": null,
+      "evidence_requirement": "Current records show an approved retention schedule for the data store, a check for data held past its limit, and disposal receipts stating the data class, method, date and approver."
+    },
+    {
+      "safeguard_id": "SG-INCIDENTHANDLING-001",
+      "definition_digest": "0a38eae5c7456ae2cf96446c5ef9715ff8261ad94dded54724d3621fae1be5c6",
+      "asset_types": ["service"],
+      "evidence": [
+        {
+          "evidence_type": "incident.triage_timeline",
+          "shows": "When each incident was detected, declared, classified and assigned to an owner.",
+          "requirements": ["SOC2-CC7.4"]
+        },
+        {
+          "evidence_type": "incident.containment_record",
+          "shows": "The containment and eradication actions taken, with dates.",
+          "requirements": ["SOC2-CC7.4"]
+        },
+        {
+          "evidence_type": "incident.closure_review",
+          "shows": "The closure decision with root cause, preserved evidence and lessons learned.",
+          "requirements": ["SOC2-CC7.4"]
+        }
+      ],
+      "review_questions": [
+        "PagerDuty, Datadog and ServiceNow records already name this safeguard, but none states containment or root cause. Should those connectors supply the triage record only?",
+        "How should a period with no incidents be recorded, so that it is neither a pass by default nor a permanent gap?"
+      ],
+      "decision": null
+    },
+    {
+      "safeguard_id": "SG-INCIDENTRESPONSE-001",
+      "definition_digest": "514c59a19c369ddafc6b14fc2c7e18f5a4694f1b19ce6d1d8b7c6b14292c9cf7",
+      "asset_types": ["service"],
+      "evidence": [
+        {
+          "evidence_type": "breach.response_runbook",
+          "shows": "The approved breach response runbook, with owners and notification deadlines.",
+          "requirements": ["SOC2-CC7.4"]
+        },
+        {
+          "evidence_type": "breach.notification_decision",
+          "shows": "For each incident reviewed, whether notification was required, the deadline, and when it was sent.",
+          "requirements": ["SOC2-CC7.4"]
+        }
+      ],
+      "review_questions": [
+        "Breach notification is narrower than responding to security incidents. Should this mapping be supporting evidence, leaving SG-INCIDENTHANDLING-001 to answer SOC2-CC7.4?"
+      ],
+      "decision": null
+    }
+  ],
+  "deferred": [
+    {
+      "safeguard_id": "SG-DETECTION-001",
+      "reason": "It is mapped to monitoring of controls, outside access, event analysis and privacy compliance (SOC2-CC4.1, CC6.6, CC7.3, P8.1). Alert evidence cannot answer all four. Split it first."
+    },
+    {
+      "safeguard_id": "SG-IDENTITY-001",
+      "reason": "One definition covers MFA, access review and authorization policy. MFA evidence cannot show that role-based access is reviewed (SOC2-CC6.3). Split it first."
+    },
+    {
+      "safeguard_id": "SG-VULNERABILITYMANAGEMENT-001",
+      "reason": "Vulnerability evidence does not show that malware protection is in place (SOC2-CC6.8). Review the mapping first."
+    },
+    {
+      "safeguard_id": "SG-RISKMANAGEMENT-001",
+      "reason": "A general risk assessment does not show that fraud risk was considered (SOC2-CC3.3). Split it or review the mapping first."
+    },
+    {
+      "safeguard_id": "SG-CHANGEMANAGEMENT-001",
+      "reason": "Change approvals and tests do not show that a change's effect on internal control was assessed (SOC2-CC3.4). Split it first."
+    },
+    {
+      "safeguard_id": "SG-AVAILABILITY-001",
+      "reason": "Backup evidence alone does not show recovery from an identified security incident (SOC2-CC7.5). Split it first."
+    },
+    {
+      "safeguard_id": "SG-CONTROLASSESSMENT-001",
+      "reason": "A contract alone would not make SOC2-CC4.1 evaluable, because SG-DETECTION-001 is also reviewed for it and has none."
+    }
+  ]
+}
