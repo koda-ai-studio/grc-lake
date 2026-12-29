@@ -7,16 +7,13 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from security_lakehouse.current_results import current_freshness
 from security_lakehouse.db import remediation
 from security_lakehouse.evidence_freshness import STALE_STATUSES, build_freshness_summary
-from security_lakehouse.io import read_jsonl
 
 
 def load_freshness_records(lake_dir: str) -> list[dict[str, Any]]:
-    from pathlib import Path
-
-    lake = Path(lake_dir)
-    return read_jsonl(lake / "gold" / "evidence_freshness.jsonl", missing_ok=True, base_dir=lake)
+    return current_freshness(lake_dir)
 
 
 def _stale_candidates(

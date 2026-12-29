@@ -8,7 +8,6 @@ from collections.abc import Iterator, MutableMapping
 from typing import Any
 
 from security_lakehouse.asset_names import asset_name_key
-from security_lakehouse.ccf_queries import read_summary
 from security_lakehouse.domain_identity import source_asset_key
 from security_lakehouse.io import canonical_sha256, iter_jsonl
 from security_lakehouse.models import instant_sort_key
@@ -83,7 +82,6 @@ class Staging:
         """)
         self.nodes, self.edges = Rows(db, "nodes"), Rows(db, "edges")
         self.triage = Rows(db, "triage")
-        self.assessment = read_summary(lake)
         for row in iter_jsonl(lake / "gold/violation_tracking.jsonl", missing_ok=True, base_dir=lake):
             check()
             previous = self.triage.get(row["violation_id"])

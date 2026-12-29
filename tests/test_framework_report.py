@@ -116,9 +116,9 @@ def test_generation_is_pinned_even_when_new_assessment_is_published(lake, tmp_pa
     raw = tmp_path / "next.jsonl"
     write_jsonl(raw, [{**event("fail"), "safeguard_ids": ["SG-IDENTITY-001"]}])
 
-    def interleave(target):
+    def interleave(target, **kwargs):
         run_pipeline(raw, target, tenant_id="audit")
-        return original(target)
+        return original(target, **kwargs)
 
     monkeypatch.setattr(framework_report, "read_summary", interleave)
     report = build_framework_report(lake, tenant_id="audit", framework_ids=["soc2"])

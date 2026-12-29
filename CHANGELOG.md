@@ -5,6 +5,7 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Stop showing a framework requirement as passing once its evidence has expired, without waiting for the next pipeline run. The API, console, graphs, trust shares, CLI and live OSCAL export now re-evaluate framework results and evidence freshness when evidence changes status. A newer current record still keeps the pass. Stored generations, snapshots and framework reports keep the result of their own time.
 - Fix evidence text with extra or split braces still resolving a `{{secret.NAME}}` token in an outbound workflow message. Only tokens the workflow author wrote whole are resolved
 - Fix a fix task closing on other assets' evidence. A task opened from a finding now needs that same record collected again and passing. If the record is gone, the reviewer must say why and the receipt records `finding_retested: false`
 - Fix a repeated workflow step reporting success when the receiver refused the message, retests stopping at the oldest open tasks, tasks being created where no organization could see them, and a branch not taken blocking later steps after an approval. Opening many tasks no longer regroups every finding for each one

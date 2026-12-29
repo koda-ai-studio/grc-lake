@@ -13,6 +13,7 @@ from pathlib import Path
 from security_lakehouse.catalog import load_control_catalog
 from security_lakehouse.ccf_requirement_results import ccf_result_fields, load_requirement_results
 from security_lakehouse.connectors import load_connector_catalog
+from security_lakehouse.current_results import current_freshness
 from security_lakehouse.evidence_hints import enabled_connector_ids, resolve_connector_hints
 from security_lakehouse.framework_provenance import build_framework_view
 from security_lakehouse.generations import generation_reader
@@ -71,7 +72,7 @@ def build_framework_detail(framework_id: str, lake_dir: str | Path) -> JsonObjec
         str(row.get("control_id") or ""): row for row in read_jsonl(lake / "gold" / "control_tests.jsonl")
     }
     evidence = read_jsonl(lake / "silver" / "normalized_events.jsonl")
-    freshness = read_jsonl(lake / "gold" / "evidence_freshness.jsonl")
+    freshness = current_freshness(lake)
     configured_connectors = enabled_connector_ids(lake)
     ccf_results = load_requirement_results(lake)
     connector_catalog = load_connector_catalog()

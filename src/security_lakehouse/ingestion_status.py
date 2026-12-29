@@ -10,6 +10,8 @@ from typing import Any
 
 from security_lakehouse.connector_health import build_connector_health
 from security_lakehouse.connector_state import build_catalog_view, connector_state_reader, list_runs
+from security_lakehouse.current_results import freshness_refresher, reevaluation_time
+from security_lakehouse.evidence_freshness import STALE_STATUSES
 from security_lakehouse.generations import generation_reader
 from security_lakehouse.ingestion_metrics import build_catalog_coverage, build_eval_accuracy, silver_source_counts
 from security_lakehouse.io import count_jsonl, iter_jsonl, read_json
@@ -221,14 +223,15 @@ def _silver_source_counts(lake: Path) -> Counter[str]:
 
 
 def _stale_evidence_count(lake: Path) -> int:
-    def build() -> int:
-        return sum(
-            1
-            for row in iter_jsonl(lake / "gold" / "evidence_freshness.jsonl", missing_ok=True, base_dir=lake)
-            if str(row.get("status") or "") in {"stale", "expired", "missing"}
-        )
+    relative = "gold/evidence_freshness.jsonl"
 
-    return int(_derived(lake, "stale_evidence_count", ("gold/evidence_freshness.jsonl",), build))
+    def build() -> int:
+        refresh = freshness_refresher(lake)
+        rows = iter_jsonl(lake / relative, missing_ok=True, base_dir=lake)
+        return sum(1 for row in rows if str(refresh(row).get("status") or "") in STALE_STATUSES)
+
+    version = (input_versions(lake, (relative,)), reevaluation_time(lake))
+    return int(_DERIVED.get(lake, "stale_evidence_count", version, build))
 
 
 def _pipeline_artifacts(lake: Path) -> list[JsonObject]:

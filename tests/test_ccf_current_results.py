@@ -1,0 +1,283 @@
+"""Framework results stop passing when their evidence expires, without a pipeline run."""
+
+import gc
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from security_lakehouse import api_v1, assessment, current_results, pipeline
+from security_lakehouse.cli import main
+from security_lakehouse.evidence_freshness import build_evidence_freshness, refresh_record
+from security_lakehouse.framework_detail import build_framework_detail
+from security_lakehouse.framework_report import build_framework_report
+from security_lakehouse.generations import active_generation, verify_generation
+from security_lakehouse.graph import build_compliance_graph, build_repository_graph
+from security_lakehouse.investigation_graph import investigation_graph
+from security_lakehouse.io import write_jsonl
+from security_lakehouse.oscal import build_assessment_results
+from security_lakehouse.server_app import _public_trust_summary
+
+CONTROL = "NIST-800-53-AC-10"
+SAFEGUARD = "SG-NIST53-AC-10"
+FRAMEWORK = "nist-800-53-rev5"
+NOW = datetime.now(UTC)
+DAY = timedelta(days=1)
+
+
+def record(event_id="review-1", *, days_old=370, asset="role-1", asset_type="iam_role", **overrides):
+    performed = (NOW - days_old * DAY).isoformat()
+    return {
+        "event_id": event_id,
+        "tenant_id": "account-1",
+        "event_time": performed,
+        "source": "imported-reviews",
+        "event_type": "nist53_ac_10_assessment",
+        "entity": {"asset_id": asset, "asset_type": asset_type},
+        "severity": "info",
+        "status": "pass",
+        "controls": [CONTROL],
+        "safeguard_ids": [SAFEGUARD],
+        "evidence": {"uri": f"fixture://{event_id}", "collected_at": performed},
+        **overrides,
+    }
+
+
+@pytest.fixture
+def evaluate(tmp_path, monkeypatch):
+    """Run the pipeline as it would have run ``days_ago``; every read below uses the real clock."""
+
+    def run(rows, *, days_ago=10):
+        moment = NOW - days_ago * DAY
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return moment
+
+        raw, lake = tmp_path / "raw.jsonl", tmp_path / "lake"
+        write_jsonl(raw, rows)
+        with monkeypatch.context() as past:
+            past.setattr(pipeline, "datetime", Clock)
+            past.setattr(assessment, "_utcnow", lambda: moment)
+            pipeline.run_pipeline(raw, lake, tenant_id="platform")
+        return lake
+
+    return run
+
+
+def _get(lake, path, **params):
+    status, body = api_v1.handle_get(path, {key: [value] for key, value in params.items()}, lake)
+    assert status == 200, body
+    return body["data"]
+
+
+def _only(rows, **match):
+    (row,) = [row for row in rows if all(row.get(key) == value for key, value in match.items())]
+    return row
+
+
+def _oscal_status(lake, **kwargs):
+    document = build_assessment_results(lake, **kwargs)["assessment-results"]
+    for finding in document["results"][0]["findings"]:
+        props = {prop["name"]: prop["value"] for prop in finding["props"]}
+        if props["trustops-control-id"] == CONTROL:
+            return props["trustops-ccf-status"]
+    raise AssertionError("control missing from the OSCAL export")
+
+
+def views(lake, capsys):
+    """The framework result of one requirement as every live view reports it."""
+    assert main(["assessment", "status", "--lake", str(lake), "--format", "summary"]) == 0
+    cli_attested = "Framework  1 attested" in capsys.readouterr().out
+    share = _public_trust_summary(lake, {"sensitivity_ceiling": "internal"})
+    shared = _only(share["frameworks"], framework_id=FRAMEWORK)["attested_pass_count"]
+    investigation = {node["id"]: node for node in investigation_graph(lake, root="control:" + CONTROL)["nodes"]}
+    return {
+        "controls": _only(_get(lake, "/api/v1/controls"), control_id=CONTROL)["ccf_status"],
+        "control tests": _only(_get(lake, "/api/v1/control-tests"), control_id=CONTROL)["ccf_status"],
+        "assessment": _only(_get(lake, "/api/v1/ccf/assessment")["requirements"], control_id=CONTROL)["status"],
+        "safeguard": _only(_get(lake, "/api/v1/ccf/assessment")["safeguards"], safeguard_id=SAFEGUARD)["status"],
+        "asset results": _get(lake, "/api/v1/ccf/asset-results", safeguard_id=SAFEGUARD)[0]["status"],
+        "requirement gaps": _get(lake, "/api/v1/ccf/requirement-gaps", control_id=CONTROL)[0]["status"],
+        "framework detail": _only(build_framework_detail(FRAMEWORK, lake)["controls"], control_id=CONTROL)[
+            "ccf_status"
+        ],
+        "graph": _only(build_compliance_graph(lake)["nodes"], id="control:" + CONTROL)["ccf_status"],
+        "investigation": investigation["control:" + CONTROL]["ccf_status"],
+        "investigation safeguard": investigation["safeguard:" + SAFEGUARD]["status"],
+        "oscal": _oscal_status(lake),
+        "cli": "pass" if cli_attested else "stale",
+        "trust share": "pass" if shared == 1 else "stale",
+    }
+
+
+def test_every_view_reports_stale_once_evidence_expires_without_a_pipeline_run(evaluate, capsys):
+    lake = evaluate([record()])
+    sealed = json.loads((lake / "gold/ccf_assessment.json").read_text())
+    assert _only(sealed["requirements"], control_id=CONTROL)["status"] == "pass"
+    generation = active_generation(lake)
+    before = (generation / "generation.json").read_bytes()
+
+    assert CONTROL in assessment.build_current_posture(lake)["stale_controls"]
+    results = views(lake, capsys)
+    assert results == dict.fromkeys(results, "stale")
+
+    assert active_generation(lake) == generation
+    assert (generation / "generation.json").read_bytes() == before
+    verify_generation(generation)
+
+
+def test_every_view_still_passes_while_evidence_is_current(evaluate, capsys):
+    lake = evaluate([record(days_old=300)])
+    assert set(views(lake, capsys).values()) == {"pass"}
+
+
+def test_a_newer_current_record_keeps_the_pass_after_an_older_one_expires(evaluate, capsys):
+    lake = evaluate([record("old", days_old=370), record("new", days_old=100)])
+    freshness = {row["event_id"]: row["status"] for row in _get(lake, "/api/v1/evidence/freshness")}
+    assert freshness == {"old": "stale", "new": "fresh"}
+    assert set(views(lake, capsys).values()) == {"pass"}
+
+
+def test_another_asset_cannot_keep_an_expired_asset_passing(evaluate):
+    lake = evaluate([record("old", days_old=370), record("new", days_old=100, asset="role-2")])
+    assert _only(_get(lake, "/api/v1/controls"), control_id=CONTROL)["ccf_status"] == "stale"
+    assert [row["asset_id"] for row in _get(lake, "/api/v1/ccf/asset-results", status="stale")] == ["role-1"]
+
+
+def test_a_failure_stays_a_failure_after_its_evidence_expires(evaluate):
+    lake = evaluate([record(status="fail")])
+    assert _only(_get(lake, "/api/v1/controls"), control_id=CONTROL)["ccf_status"] == "fail"
+
+
+def test_evidence_freshness_views_agree_with_posture_after_expiry(evaluate, capsys):
+    lake = evaluate([record("old", days_old=370), record("new", days_old=100, asset="role-2")])
+    posture = assessment.build_current_posture(lake)["evidence_freshness"]
+    assert posture["stale_count"] == 1
+
+    rows = _get(lake, "/api/v1/evidence/freshness", status="stale")
+    assert [row["event_id"] for row in rows] == ["old"]
+    assert "exceeded the 366 day validity period" in rows[0]["reason"]
+    assert _get(lake, "/api/v1/ingestion/status")["summary"]["stale_evidence"] == 1
+    graph = {n["evidence_id"]: n for n in build_compliance_graph(lake)["nodes"] if n["kind"] == "evidence_type"}
+    assert {key: node["freshness_status"] for key, node in graph.items()} == {"old": "stale", "new": "fresh"}
+    nodes = investigation_graph(lake, root="control:" + CONTROL)["nodes"]
+    assert {n["evidence_id"]: n["freshness_status"] for n in nodes if n["kind"] == "evidence_type"} == {
+        "old": "stale",
+        "new": "fresh",
+    }
+    detail = _only(build_framework_detail(FRAMEWORK, lake)["controls"], control_id=CONTROL)
+    assert detail["evidence"]["freshness"] == {"fresh": 1, "stale": 1, "expired": 0}
+    capsys.readouterr()
+    assert main(["assessment", "stale-evidence", "--lake", str(lake)]) == 0
+    assert json.loads(capsys.readouterr().out)["count"] == 1
+
+
+def test_repository_graph_agrees_after_expiry(evaluate):
+    lake = evaluate([record(asset="repo-1", asset_type="repository", event_type="repository.audit")])
+    evidence = _only(build_repository_graph(lake)["nodes"], kind="evidence")
+    assert evidence["freshness_status"] == "expired"
+
+
+def test_frozen_reads_keep_the_result_of_their_own_time(evaluate, monkeypatch):
+    lake = evaluate([record()])
+    with monkeypatch.context() as past:
+        past.setattr(assessment, "_utcnow", lambda: NOW - 10 * DAY)
+        snapshot = assessment.write_assessment_snapshot(lake)
+    assert _oscal_status(lake, snapshot_id=snapshot.stem) == "pass"
+    report = build_framework_report(lake, tenant_id="platform", framework_ids=[FRAMEWORK])
+    assert _only(report["requirements"], control_id=CONTROL)["status"] == "pass"
+    assert _oscal_status(lake) == "stale"
+
+
+def test_reads_reuse_one_evaluation_until_evidence_changes_status(evaluate, monkeypatch):
+    lake = evaluate([record("old", days_old=370), record("new", days_old=360)])
+    clock = {"now": NOW}
+    monkeypatch.setattr(current_results, "_utcnow", lambda: clock["now"])
+    moments = []
+    original = current_results._evaluate
+
+    def counted(lake, moment):
+        moments.append(moment)
+        return original(lake, moment)
+
+    monkeypatch.setattr(current_results, "_evaluate", counted)
+
+    def status():
+        return _only(_get(lake, "/api/v1/controls"), control_id=CONTROL)["ccf_status"]
+
+    clock["now"] = NOW - 9 * DAY
+    assert (status(), moments) == ("pass", [])
+    clock["now"] = NOW
+    assert (status(), status()) == ("pass", "pass")
+    clock["now"] = NOW + 5 * DAY
+    assert (status(), len(moments)) == ("pass", 1)
+    clock["now"] = NOW + 7 * DAY
+    assert (status(), status(), len(moments)) == ("stale", "stale", 2)
+
+
+def test_a_replaced_evaluation_leaves_no_file_behind(evaluate):
+    lake = evaluate([record()])
+    current = current_results.current_assessment(lake)
+    directory = current.path.parent
+    assert directory.stat().st_mode & 0o077 == 0
+    current_results._ASSESSMENTS.clear()
+    del current
+    gc.collect()
+    assert not directory.exists()
+
+
+def test_a_lake_without_its_catalogs_withholds_expired_passes(evaluate, tmp_path):
+    lake = evaluate([record()])
+    copy = tmp_path / "older"
+    for relative in ("gold/ccf_assessment.json", "gold/evidence_freshness.jsonl", "silver/normalized_events.jsonl"):
+        (copy / relative).parent.mkdir(parents=True, exist_ok=True)
+        (copy / relative).write_bytes((lake / relative).read_bytes())
+    requirement = _only(_get(copy, "/api/v1/ccf/assessment")["requirements"], control_id=CONTROL)
+    assert requirement["status"] == "not_evaluated"
+    (row,) = _get(copy, "/api/v1/ccf/asset-results", safeguard_id=SAFEGUARD)
+    assert row["status"] == "not_evaluated"
+    assert "run the pipeline" in row["reasons"][-1]
+
+
+def test_oscal_findings_get_new_identities_when_expiry_changes_them(evaluate, monkeypatch):
+    lake = evaluate([record()])
+    monkeypatch.setattr(current_results, "_utcnow", lambda: NOW - 9 * DAY)
+    before = build_assessment_results(lake)["assessment-results"]["results"][0]
+    monkeypatch.setattr(current_results, "_utcnow", lambda: NOW)
+    after = build_assessment_results(lake)["assessment-results"]["results"][0]
+    assert before["findings"][0]["uuid"] != after["findings"][0]["uuid"]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"event_type": "nist53_ac_10_assessment"},
+        {"event_type": "cloud.config"},
+        {"event_type": "cloud.config", "source": "aws"},
+        {"evidence_ref": ""},
+        {"event_type": "cloud.config", "evidence_collected_at": (NOW + DAY).isoformat()},
+        {"event_time": (NOW - 300 * DAY).isoformat()},
+    ],
+)
+@pytest.mark.parametrize("later", [timedelta(hours=1), 2 * DAY, 100 * DAY, 400 * DAY, 800 * DAY])
+def test_a_refreshed_record_equals_one_evaluated_later(overrides, later):
+    row = {
+        "event_id": "e",
+        "tenant_id": "t",
+        "source": "imported-reviews",
+        "event_type": "nist53_ac_10_assessment",
+        "asset_id": "a",
+        "status": "pass",
+        "evidence_ref": "fixture://e",
+        "event_time": NOW.isoformat(),
+        "evidence_collected_at": NOW.isoformat(),
+        **overrides,
+    }
+    (stored,) = build_evidence_freshness([row], now=NOW)
+    (expected,) = build_evidence_freshness([row], now=NOW + later)
+    refreshed = refresh_record(stored, NOW + later)
+    if expected["status"] == "missing":
+        expected["evaluated_at"] = stored["evaluated_at"]
+    assert refreshed == expected

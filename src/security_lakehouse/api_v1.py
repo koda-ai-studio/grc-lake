@@ -58,6 +58,7 @@ from security_lakehouse.connector_state import (
     run_discovery,
     run_probe,
 )
+from security_lakehouse.current_results import current_freshness, freshness_refresher
 from security_lakehouse.execution_mode import in_server_mode
 from security_lakehouse.framework_detail import build_framework_detail, page_framework_detail
 from security_lakehouse.framework_provenance import build_framework_view
@@ -188,6 +189,7 @@ def _ccf_coverage(lake: Path) -> JsonObject:
 
 
 def _ccf_assessment(lake: Path) -> JsonObject:
+    """The sealed assessment of a lake older than the SQL projection, read while it still holds."""
     path = lake / "gold" / "ccf_assessment.json"
     if pinned_path(path).is_file():
         return read_json(path, base_dir=lake)
@@ -205,9 +207,9 @@ def _ccf_assessment(lake: Path) -> JsonObject:
 def _ccf_assessment_summary(lake: Path) -> JsonObject:
     from security_lakehouse.ccf_queries import read_summary
 
-    indexed = read_summary(lake)
-    if indexed is not None:
-        return indexed
+    current = read_summary(lake)
+    if current is not None:
+        return current
     result = _ccf_assessment(lake)
     # Compatibility for generations created before the bounded SQL projection.
     result["asset_result_count"] = len(result.pop("asset_results"))
@@ -292,7 +294,7 @@ COLLECTION_LOADERS: dict[str, tuple[str, Callable[[Path], list[JsonObject]]]] = 
     ),
     "/api/v1/evidence/freshness": (
         "evidence.freshness",
-        lambda lake: read_jsonl(lake / "gold" / "evidence_freshness.jsonl", missing_ok=True, base_dir=lake),
+        current_freshness,
     ),
     "/api/v1/assets": (
         "assets",
@@ -1527,6 +1529,9 @@ def _streamed_row_decorator(lake: Path, path: str) -> Callable[[list[JsonObject]
     if path == "/api/v1/control-tests":
         results = load_requirement_results(lake)
         return lambda rows: with_ccf_results(rows, results)
+    if path == "/api/v1/evidence/freshness":
+        refresh = freshness_refresher(lake)
+        return lambda rows: [refresh(row) for row in rows]
     if path == "/api/v1/assets":
         return _with_graph_node
     return lambda rows: rows
