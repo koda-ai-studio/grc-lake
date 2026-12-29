@@ -31,8 +31,9 @@ Requires the ``iceberg`` extra (pyiceberg + pyarrow) for Iceberg and the
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,7 @@ from security_lakehouse.lake_mapping import (
     collect_mapped_evidence,
     json_safe_row,
     lower_bound,
+    probe_mappings,
     read_fixture_table,
     resolve_mapping_ref,
     resolve_mappings,
@@ -59,6 +61,8 @@ SOURCE = "iceberg"
 CATALOG_TYPES = ("glue", "rest", "parquet")
 DEFAULT_REST_TOKEN_ENV = "GRC_LAKE_ICEBERG_TOKEN"
 DEFAULT_INITIAL_WINDOW_DAYS = 30
+# Iceberg data files scanned together; bounds how many files are held in memory.
+FILES_PER_SCAN = 8
 
 # Amazon Security Lake source version 2 (OCSF 1.1.0, Iceberg) table suffixes and
 # the presets that split each table by class_uid.
@@ -150,8 +154,8 @@ class IcebergCatalogReader(_WindowMixin):
             if isinstance(table.schema().find_type(observed), TimestampType | TimestampNanoType):
                 value = bound.astimezone(UTC).replace(tzinfo=None).isoformat()
             expression = And(expression, GreaterThanOrEqual(term=Reference(observed), value=value))
-        arrow = table.scan(row_filter=expression, selected_fields=selected).to_arrow()
-        return _ordered_rows(arrow, observed, limit)
+        scan = table.scan(row_filter=expression, selected_fields=selected)
+        return _oldest_rows(_scan_batches(scan), observed, limit)
 
 
 class ParquetDatasetReader(_WindowMixin):
@@ -200,8 +204,7 @@ class ParquetDatasetReader(_WindowMixin):
             clause = _arrow_bound(ds.field(observed), schema.field(observed).type, spec, bound)
             if clause is not None:
                 expression = clause if expression is None else expression & clause
-        arrow = dataset.to_table(columns=selected, filter=expression)
-        return _ordered_rows(arrow, observed, limit)
+        return _oldest_rows(dataset.to_batches(columns=selected, filter=expression), observed, limit)
 
     def _s3(self) -> Any:
         from pyarrow import fs
@@ -369,6 +372,12 @@ def security_lake_mappings(region: str, sources: Any = None) -> list[MappingSpec
     return specs
 
 
+def probe_iceberg_access(*, credentials: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+    """Read one recent row per mapped table to prove the catalog, storage, and column scope."""
+    specs = resolve_iceberg_mappings(credentials, options)
+    return probe_mappings(build_reader(credentials, options, env=runtime_env()), specs)
+
+
 def collect_iceberg_evidence(
     reader: Any,
     specs: list[MappingSpec],
@@ -404,7 +413,7 @@ def _table_identifier(table: str) -> tuple[str, ...]:
 def _require_column(names: dict[str, str], spec: MappingSpec, column: str) -> str:
     actual = names.get(column.lower())
     if actual is None:
-        raise ValueError(f"mapping {spec.name!r}: table {spec.source_table!r} has no column {column!r}")
+        raise ConnectorConfigError(f"mapping {spec.name!r}: table {spec.source_table!r} has no column {column!r}")
     return actual
 
 
@@ -455,11 +464,45 @@ def _arrow_bound(field: Any, arrow_type: Any, spec: MappingSpec, bound: datetime
     return None  # string or other encodings: bound applied in Python by map_rows
 
 
-def _ordered_rows(arrow: Any, observed: str, limit: int) -> list[dict[str, Any]]:
-    if arrow.num_rows == 0:
-        return []
-    ordered = arrow.sort_by([(observed, "ascending")]).slice(0, max(int(limit), 0))
-    return [json_safe_row(row) for row in ordered.to_pylist()]
+def _scan_batches(scan: Any) -> Iterator[Any]:
+    """Batches from an Iceberg scan, a few data files at a time.
+
+    pyiceberg's own batch reader queues every file at once, so a slow consumer
+    ends up holding the whole result.
+    """
+    from pyiceberg.io.pyarrow import ArrowScan
+
+    reader = ArrowScan(scan.table_metadata, scan.io, scan.projection(), scan.row_filter, scan.case_sensitive)
+    files = iter(scan.plan_files())
+    while tasks := list(islice(files, FILES_PER_SCAN)):
+        yield from reader.to_record_batches(tasks)
+
+
+def _oldest_rows(batches: Iterable[Any], observed: str, limit: int) -> list[dict[str, Any]]:
+    """The ``limit`` oldest rows in time order, holding little more than that many in memory."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    order = pc.SortOptions(sort_keys=[(observed, "ascending")])
+    kept: Any = None
+    pending: list[Any] = []
+    pending_rows = 0
+
+    def merge() -> Any:
+        merged = pa.concat_tables([kept, *pending] if kept is not None else pending, promote_options="permissive")
+        # take() copies the selected rows, so the discarded ones can be freed.
+        return merged.take(pc.call_function("sort_indices", [merged], order).slice(0, limit))
+
+    for batch in batches:
+        if not batch.num_rows:
+            continue
+        pending.append(pa.Table.from_batches([batch]))
+        pending_rows += batch.num_rows
+        if pending_rows >= limit:
+            kept, pending, pending_rows = merge(), [], 0
+    if pending:
+        kept = merge()
+    return [] if kept is None else [json_safe_row(row) for row in kept.to_pylist()]
 
 
 def _parse_location(uri: str, env: Any) -> tuple[str, str]:
