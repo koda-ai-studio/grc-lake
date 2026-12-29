@@ -57,6 +57,7 @@ MAX_COALESCE = 8
 MAX_RULES = 32
 MAX_RULE_CONDITIONS = 8
 MAX_RULE_IDS = 64
+MAX_EXPANDED_ITEMS = 100
 DEFAULT_MAX_ROWS = 50_000
 
 SEVERITIES = ("critical", "high", "medium", "low", "info", "none")
@@ -154,6 +155,7 @@ class MappingSpec:
     filters: tuple[Filter, ...] = ()
     incremental: bool = True
     lookback_minutes: int = 0
+    expand: str | None = None
     description: str = ""
     preset: str | None = None
     rules: tuple[Rule, ...] = ()
@@ -170,7 +172,7 @@ class MappingSpec:
 
     def top_level_columns(self) -> list[str]:
         """Every top-level column the mapping reads, in stable first-seen order."""
-        paths: list[str] = list(self.id_columns)
+        paths: list[str] = [*self.id_columns, *([self.expand] if self.expand else [])]
         for expr in [*self.fields.values(), *self.attributes.values()]:
             paths.extend(expr.columns())
         paths.extend(item.column for item in self.filters)
@@ -279,10 +281,11 @@ def parse_mapping(payload: Any, *, preset: str | None = None) -> MappingSpec:
     table = ""
     incremental = True
     lookback = 0
+    expand: str | None = None
     if not isinstance(source, dict):
         errors.append("source: required object with a 'table'")
     else:
-        _unexpected(source, {"table", "incremental", "lookback_minutes"}, "source", errors)
+        _unexpected(source, {"table", "incremental", "lookback_minutes", "expand"}, "source", errors)
         raw_table = source.get("table")
         if isinstance(raw_table, str) and _TABLE_REF.fullmatch(raw_table):
             table = raw_table
@@ -296,6 +299,10 @@ def parse_mapping(payload: Any, *, preset: str | None = None) -> MappingSpec:
         if not isinstance(lookback, int) or isinstance(lookback, bool) or not 0 <= lookback <= 10_080:
             errors.append("source.lookback_minutes: must be an integer between 0 and 10080")
             lookback = 0
+        expand = source.get("expand")
+        if expand is not None and (not isinstance(expand, str) or not _TOP_COLUMN.fullmatch(expand)):
+            errors.append("source.expand: must be a top-level column holding a list")
+            expand = None
 
     raw_fields = payload.get("fields")
     fields: dict[str, ValueExpr] = {}
@@ -364,6 +371,7 @@ def parse_mapping(payload: Any, *, preset: str | None = None) -> MappingSpec:
         filters=filters,
         incremental=bool(incremental),
         lookback_minutes=int(lookback),
+        expand=expand,
         description=str(description),
         preset=preset,
         rules=rules,
@@ -726,7 +734,8 @@ def map_rows(
 
     Rows that fail a filter or fall before the watermark bound are counted in
     ``filtered``. Rows that cannot be mapped (no id, unparseable time) are
-    reported in ``errors`` by 1-based position and never emitted.
+    reported in ``errors`` by 1-based position and never emitted. With
+    ``source.expand`` one row yields one event, or one error, per list item.
     """
     now = collected_at or datetime.now(UTC)
     bound = lower_bound(spec, since)
@@ -737,19 +746,43 @@ def map_rows(
             result.filtered += 1
             continue
         try:
-            event = _map_row(spec, row, raw, now=now, tenant_id=tenant_id, default_source=default_source)
+            items = _expand(spec, row)
         except _RowError as exc:
             result.errors.append({"row": index, "error": str(exc)})
             continue
-        if bound is not None and parse_event_time(event["event_time"]) < bound:
-            result.filtered += 1
-            continue
-        result.events.append(event)
+        for item in items:
+            try:
+                event = _map_row(spec, item, raw, now=now, tenant_id=tenant_id, default_source=default_source)
+            except _RowError as exc:
+                result.errors.append({"row": index, "error": str(exc)})
+                continue
+            if bound is not None and parse_event_time(event["event_time"]) < bound:
+                result.filtered += 1
+                continue
+            result.events.append(event)
     return result
 
 
 class _RowError(ValueError):
     pass
+
+
+def _expand(spec: MappingSpec, row: dict[str, Any]) -> list[dict[str, Any]]:
+    """One copy of ``row`` per item of the expanded list, each holding only that item."""
+    if spec.expand is None:
+        return [row]
+    column = spec.expand.lower()
+    items = row.get(column)
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except json.JSONDecodeError as exc:
+            raise _RowError(f"source.expand: {spec.expand} is not a list") from exc
+    if not isinstance(items, list | tuple) or not items:
+        raise _RowError(f"source.expand: no items at {spec.expand}")
+    if len(items) > MAX_EXPANDED_ITEMS:
+        raise _RowError(f"source.expand: {spec.expand} has more than {MAX_EXPANDED_ITEMS} items")
+    return [{**row, column: [item]} for item in items]
 
 
 def _map_row(

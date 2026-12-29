@@ -1,0 +1,218 @@
+{
+  "spec_version": 1,
+  "name": "ocsf_user_management",
+  "description": "OCSF User Management (class_uid 3007), OCSF 1.9.0 to 1.10.0, which replaces Account Change. A successful grant of a policy, privilege or role is pending review: it blocks a pass on SG-IDENTITY-002 without asserting a failure.",
+  "source": {
+    "table": "ocsf_table",
+    "incremental": true,
+    "lookback_minutes": 60
+  },
+  "filters": [
+    {
+      "column": "class_uid",
+      "op": "eq",
+      "value": 3007
+    }
+  ],
+  "fields": {
+    "id": {
+      "columns": [
+        "metadata.uid",
+        "time",
+        "user.uid",
+        "user.name",
+        "activity_id"
+      ]
+    },
+    "observed_at": {
+      "column": "time_dt",
+      "format": "timestamp"
+    },
+    "source": {
+      "coalesce": [
+        {
+          "column": "metadata.product.name"
+        },
+        {
+          "const": "ocsf"
+        }
+      ]
+    },
+    "severity": {
+      "column": "severity_id",
+      "map": {
+        "0": "info",
+        "1": "info",
+        "2": "low",
+        "3": "medium",
+        "4": "high",
+        "5": "critical",
+        "6": "critical",
+        "99": "info"
+      },
+      "default": "info"
+    },
+    "event_type": {
+      "const": "ocsf.user_management"
+    },
+    "asset_id": {
+      "coalesce": [
+        {
+          "column": "user.uid"
+        },
+        {
+          "column": "user.name"
+        }
+      ]
+    },
+    "asset_type": {
+      "const": "identity_user"
+    },
+    "controls": {
+      "const": [
+        "SOC2-CC6.2",
+        "SOC2-CC6.3",
+        "ISO27001-A.5.16",
+        "ISO27001-A.5.18",
+        "NIST-800-53-AC-2"
+      ]
+    },
+    "source_account_id": {
+      "column": "cloud.account.uid"
+    }
+  },
+  "rules": [
+    {
+      "name": "user_privilege_grant",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "in",
+          "value": [10, 14, 16]
+        },
+        {
+          "column": "status_id",
+          "op": "eq",
+          "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
+      "name": "user_update_with_privileges",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "column": "privileges[0]",
+          "op": "is_not_null"
+        },
+        {
+          "column": "status_id",
+          "op": "eq",
+          "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
+      "name": "user_update_with_policies",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "column": "policies[0]",
+          "op": "is_not_null"
+        },
+        {
+          "column": "status_id",
+          "op": "eq",
+          "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    },
+    {
+      "name": "user_update_with_roles",
+      "when": [
+        {
+          "column": "activity_id",
+          "op": "eq",
+          "value": 2
+        },
+        {
+          "column": "iam_roles[0]",
+          "op": "is_not_null"
+        },
+        {
+          "column": "status_id",
+          "op": "eq",
+          "value": 1
+        }
+      ],
+      "status": "not_evaluated",
+      "severity": "medium",
+      "controls": ["SOC2-CC6.2", "ISO27001-A.5.18"],
+      "safeguard_ids": ["SG-IDENTITY-002"]
+    }
+  ],
+  "attributes": {
+    "ocsf_class_uid": {
+      "column": "class_uid"
+    },
+    "ocsf_activity_id": {
+      "column": "activity_id"
+    },
+    "ocsf_status_id": {
+      "column": "status_id"
+    },
+    "ocsf_version": {
+      "column": "metadata.version"
+    },
+    "product": {
+      "column": "metadata.product.name"
+    },
+    "vendor": {
+      "column": "metadata.product.vendor_name"
+    },
+    "cloud_account": {
+      "column": "cloud.account.uid"
+    },
+    "cloud_region": {
+      "column": "cloud.region"
+    },
+    "outcome": {
+      "column": "status"
+    },
+    "activity": {
+      "column": "activity_name"
+    },
+    "user": {
+      "column": "user.name"
+    },
+    "actor": {
+      "column": "actor.user.name"
+    },
+    "src_ip": {
+      "column": "src_endpoint.ip"
+    },
+    "privileges": {
+      "column": "privileges"
+    }
+  }
+}

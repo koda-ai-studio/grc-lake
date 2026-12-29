@@ -139,7 +139,7 @@ PyYAML is installed. Specs are limited to 64 KiB.
 | `spec_version` | yes      | Must be `1`.                                                                                                                                                                                    |
 | `name`         | yes      | 1-64 lowercase letters, digits, `_`, `-`. Part of every event id, so keep it stable. Unique per connector.                                                                                      |
 | `description`  | no       | Up to 500 characters.                                                                                                                                                                           |
-| `source`       | yes      | `table` (1-3 dot-separated identifiers), `incremental` (default `true`), `lookback_minutes` (0-10080).                                                                                          |
+| `source`       | yes      | `table` (1-3 dot-separated identifiers), `incremental` (default `true`), `lookback_minutes` (0-10080), `expand` (optional top-level list column: one evidence record per item, at most 100).    |
 | `filters`      | no       | Up to 20 filters, all of which must match.                                                                                                                                                      |
 | `fields`       | yes      | The evidence fields below.                                                                                                                                                                      |
 | `rules`        | no       | Up to 32 [rules](#rules) that classify a row from its own values. The first match sets that row's outcome, control hints, and safeguard binding.                                                |
@@ -354,20 +354,38 @@ IDs. Preserve existing evidence and re-ingest source history into a fresh lake. 
 rows alone does not rewrite their IDs. Avoid mixing old unscoped and new scoped
 records in one assessment; generic mappings without the new field keep their IDs.
 
-| Preset                       | OCSF class                             | OCSF version | Watermark         | Status                                              | Control hints                                                                     |
-| ---------------------------- | -------------------------------------- | ------------ | ----------------- | --------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `ocsf/authentication`        | Authentication (3002)                  | 1.1.0        | `time_dt`         | Rules (see below); otherwise `observed`             | SOC2-CC6.1, ISO27001-A.8.5, ISO27001-A.8.15, NIST-800-53-IA-2, NIST-800-53-AU-2   |
-| `ocsf/account_change`        | Account Change (3001)                  | 1.1.0        | `time_dt`         | Rules (see below); otherwise `observed`             | SOC2-CC6.2, SOC2-CC6.3, ISO27001-A.5.16, ISO27001-A.5.18, NIST-800-53-AC-2        |
-| `ocsf/group_management`      | Group Management (3006)                | 1.1.0        | `time_dt`         | Rules (see below); otherwise `observed`             | SOC2-CC6.2, SOC2-CC6.3, ISO27001-A.5.16, ISO27001-A.5.18, NIST-800-53-AC-2        |
-| `ocsf/api_activity`          | API Activity (6003)                    | 1.1.0        | `time_dt`         | `observed`                                          | SOC2-CC7.2, ISO27001-A.8.15, ISO27001-A.8.16, NIST-800-53-AU-2, NIST-800-53-AU-12 |
-| `ocsf/detection_finding`     | Detection Finding (2004)               | 1.1.0        | `time_dt`         | `status_id` New/In Progress → open, Resolved → pass | SOC2-CC7.2, SOC2-CC7.3, ISO27001-A.8.16, NIST-800-53-SI-4                         |
-| `ocsf/vulnerability_finding` | Vulnerability Finding (2002)           | 1.1.0        | `time_dt`         | `status_id` as above                                | SOC2-CC7.1, ISO27001-A.8.8, NIST-800-53-RA-5, NIST-800-53-SI-2                    |
-| `ocsf/compliance_finding`    | Compliance Finding (2003)              | 1.1.0        | `time_dt`         | `compliance.status_id` Pass → pass, Fail → open     | SOC2-CC7.1, ISO27001-A.8.9, NIST-800-53-CM-6, NIST-800-53-CA-7                    |
-| `ocsf/security_finding`      | Security Finding (2001, legacy)        | 1.0.0-rc.2   | `time` (epoch ms) | `state_id` New/In Progress → open, Resolved → pass  | SOC2-CC7.2, ISO27001-A.8.16, NIST-800-53-SI-4                                     |
-| `ocsf/device_inventory`      | Device Inventory Info (5001)           | 1.5.0        | `time` (epoch ms) | `observed`                                          | ISO27001-A.5.9, NIST-800-53-CM-8                                                  |
-| `ocsf/config_state`          | Device Config State (5002, deprecated) | 1.5.0        | `time` (epoch ms) | `observed`                                          | ISO27001-A.8.9, NIST-800-53-CM-6                                                  |
-| `ocsf/data_security_finding` | Data Security Finding (2006)           | 1.5.0        | `time` (epoch ms) | `observed`                                          | SOC2-C1.1, ISO27001-A.8.12                                                        |
-| `ocsf/incident_finding`      | Incident Finding (2005)                | 1.5.0        | `time` (epoch ms) | `observed`                                          | SOC2-CC7.3, SOC2-CC7.4, ISO27001-A.5.26, NIST-800-53-IR-4                         |
+| Preset                           | OCSF class                             | OCSF version | Watermark         | Status                                              | Control hints                                                                     |
+| -------------------------------- | -------------------------------------- | ------------ | ----------------- | --------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `ocsf/authentication`            | Authentication (3002)                  | 1.1.0        | `time_dt`         | Rules (see below); otherwise `observed`             | SOC2-CC6.1, ISO27001-A.8.5, ISO27001-A.8.15, NIST-800-53-IA-2, NIST-800-53-AU-2   |
+| `ocsf/account_change`            | Account Change (3001)                  | 1.1.0        | `time_dt`         | Rules (see below); otherwise `observed`             | SOC2-CC6.2, SOC2-CC6.3, ISO27001-A.5.16, ISO27001-A.5.18, NIST-800-53-AC-2        |
+| `ocsf/group_management`          | Group Management (3006)                | 1.1.0–1.10.0 | `time_dt`         | Rules (see below); otherwise `observed`             | SOC2-CC6.2, SOC2-CC6.3, ISO27001-A.5.16, ISO27001-A.5.18, NIST-800-53-AC-2        |
+| `ocsf/user_management`           | User Management (3007)                 | 1.9.0–1.10.0 | `time_dt`         | Rules (see below); otherwise `observed`             | SOC2-CC6.2, SOC2-CC6.3, ISO27001-A.5.16, ISO27001-A.5.18, NIST-800-53-AC-2        |
+| `ocsf/role_management`           | Role Management (3008)                 | 1.9.0–1.10.0 | `time_dt`         | Rules (see below); otherwise `observed`             | SOC2-CC6.2, SOC2-CC6.3, ISO27001-A.5.16, ISO27001-A.5.18, NIST-800-53-AC-2        |
+| `ocsf/api_activity`              | API Activity (6003)                    | 1.1.0        | `time_dt`         | `observed`                                          | SOC2-CC7.2, ISO27001-A.8.15, ISO27001-A.8.16, NIST-800-53-AU-2, NIST-800-53-AU-12 |
+| `ocsf/detection_finding`         | Detection Finding (2004)               | 1.1.0        | `time_dt`         | `status_id` New/In Progress → open, Resolved → pass | SOC2-CC7.2, SOC2-CC7.3, ISO27001-A.8.16, NIST-800-53-SI-4                         |
+| `ocsf/vulnerability_finding`     | Vulnerability Finding (2002)           | 1.1.0        | `time_dt`         | `status_id` as above                                | SOC2-CC7.1, ISO27001-A.8.8, NIST-800-53-RA-5, NIST-800-53-SI-2                    |
+| `ocsf/compliance_finding`        | Compliance Finding (2003)              | 1.1.0        | `time_dt`         | `compliance.status_id` Pass → pass, Fail → open     | SOC2-CC7.1, ISO27001-A.8.9, NIST-800-53-CM-6, NIST-800-53-CA-7                    |
+| `ocsf/vulnerability_finding_1_3` | Vulnerability Finding (2002)           | 1.3.0–1.10.0 | `time_dt`         | As `ocsf/vulnerability_finding`, per resource       | SOC2-CC7.1, ISO27001-A.8.8, NIST-800-53-RA-5, NIST-800-53-SI-2                    |
+| `ocsf/compliance_finding_1_3`    | Compliance Finding (2003)              | 1.3.0–1.10.0 | `time_dt`         | As `ocsf/compliance_finding`, per resource          | SOC2-CC7.1, ISO27001-A.8.9, NIST-800-53-CM-6, NIST-800-53-CA-7                    |
+| `ocsf/security_finding`          | Security Finding (2001, legacy)        | 1.0.0-rc.2   | `time` (epoch ms) | `state_id` New/In Progress → open, Resolved → pass  | SOC2-CC7.2, ISO27001-A.8.16, NIST-800-53-SI-4                                     |
+| `ocsf/device_inventory`          | Device Inventory Info (5001)           | 1.5.0        | `time` (epoch ms) | `observed`                                          | ISO27001-A.5.9, NIST-800-53-CM-8                                                  |
+| `ocsf/config_state`              | Device Config State (5002, deprecated) | 1.5.0        | `time` (epoch ms) | `observed`                                          | ISO27001-A.8.9, NIST-800-53-CM-6                                                  |
+| `ocsf/data_security_finding`     | Data Security Finding (2006)           | 1.5.0        | `time` (epoch ms) | `observed`                                          | SOC2-C1.1, ISO27001-A.8.12                                                        |
+| `ocsf/incident_finding`          | Incident Finding (2005)                | 1.5.0        | `time` (epoch ms) | `observed`                                          | SOC2-CC7.3, SOC2-CC7.4, ISO27001-A.5.26, NIST-800-53-IR-4                         |
+
+OCSF 1.3.0 deprecated `resource` on findings in favor of the `resources` list, and
+1.9.0 deprecated Account Change in favor of User Management. For data in the newer
+form, use the `_1_3` finding presets, `ocsf/user_management` and
+`ocsf/role_management`. Use one finding preset per table: a row without the
+list it reads is a mapping error, never a silent skip. The `_1_3` presets set
+`source.expand` to `resources`, so a finding that names several resources is
+evidence for each one. A resource without a `uid`, or a list of more than 100, is a
+mapping error. If a later version of a finding drops a resource, the earlier record
+for that resource stays until it goes stale.
+
+An Update event that shows a grant only in `updated_user` or `updated_group` stays
+`observed`. Class and activity numbers follow the
+[1.10.0 schema](https://schema.ocsf.io/1.10.0/).
 
 Severity comes from OCSF `severity_id` (1 Informational → info, 2 → low,
 3 → medium, 4 → high, 5 Critical and 6 Fatal → critical; 0 and 99 → info). Control
@@ -442,14 +460,21 @@ The binding asserts only what the event shows:
 > `lake map --dry-run` lists the bindings that cannot be evaluated in
 > `unevaluable_safeguards`.
 
-| Preset                       | Rule                       | When (OCSF 1.1.0)                                                      | Outcome                            | Safeguard                                               |
-| ---------------------------- | -------------------------- | ---------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------- |
-| `ocsf/authentication`        | `mfa_sign_in`              | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` true            | `pass`                             | `SG-IDENTITY-001`, `SG-MFASIGNIN-001`                   |
-| `ocsf/authentication`        | `sign_in_without_mfa`      | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` false           | `open` (medium)                    | `SG-IDENTITY-001`, `SG-MFASIGNIN-001`                   |
-| `ocsf/account_change`        | `privilege_grant`          | `activity_id` 7 Attach Policy, `status_id` 1 Success                   | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
-| `ocsf/group_management`      | `group_privilege_grant`    | `activity_id` 1 Assign Privileges or 3 Add User, `status_id` 1 Success | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
-| `ocsf/vulnerability_finding` | `vulnerability_management` | `resource.type` `AwsEc2Instance` or `AwsEcrContainerImage`             | unchanged (`status_id`)            | `SG-VULNERABILITYMANAGEMENT-001`, `SG-VULNFINDINGS-001` |
-| `ocsf/compliance_finding`    | `configuration_baseline`   | `resource.type` `AwsEc2Instance`                                       | unchanged (`compliance.status_id`) | `SG-CONFIGBASELINE-001`, `SG-CONFIGCHECK-001`           |
+| Preset                       | Rule                           | When                                                                                                                            | Outcome                            | Safeguard                                               |
+| ---------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------- |
+| `ocsf/authentication`        | `mfa_sign_in`                  | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` true                                                                     | `pass`                             | `SG-IDENTITY-001`, `SG-MFASIGNIN-001`                   |
+| `ocsf/authentication`        | `sign_in_without_mfa`          | `activity_id` 1 Logon, `status_id` 1 Success, `is_mfa` false                                                                    | `open` (medium)                    | `SG-IDENTITY-001`, `SG-MFASIGNIN-001`                   |
+| `ocsf/account_change`        | `privilege_grant`              | `activity_id` 7 Attach Policy, `status_id` 1 Success                                                                            | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
+| `ocsf/group_management`      | `group_privilege_grant`        | `activity_id` 1, 3, 7, 10 or 12 (assign privileges, add user or subgroup, attach policies, assign roles), `status_id` 1 Success | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
+| `ocsf/group_management`      | `group_update_with_privileges` | `activity_id` 9 Update that lists `privileges`, `status_id` 1 Success                                                           | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
+| `ocsf/user_management`       | `user_privilege_grant`         | `activity_id` 10, 14 or 16 (attach policies, assign privileges or roles), `status_id` 1 Success                                 | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
+| `ocsf/user_management`       | `user_update_with_*`           | `activity_id` 2 Update that lists `privileges`, `policies` or `iam_roles`, `status_id` 1 Success                                | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
+| `ocsf/role_management`       | `role_privilege_grant`         | `activity_id` 4, 6 or 8 (assign privileges or resources, attach policies), `status_id` 1 Success                                | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
+| `ocsf/role_management`       | `role_update_with_*`           | `activity_id` 2 Update whose `updated_role` lists `privileges` or `policies`, `status_id` 1 Success                             | `not_evaluated`                    | `SG-IDENTITY-002`                                       |
+| `ocsf/vulnerability_finding` | `vulnerability_management`     | `resource.type` `AwsEc2Instance` or `AwsEcrContainerImage`                                                                      | unchanged (`status_id`)            | `SG-VULNERABILITYMANAGEMENT-001`, `SG-VULNFINDINGS-001` |
+| `ocsf/compliance_finding`    | `configuration_baseline`       | `resource.type` `AwsEc2Instance`                                                                                                | unchanged (`compliance.status_id`) | `SG-CONFIGBASELINE-001`, `SG-CONFIGCHECK-001`           |
+
+The `_1_3` finding presets apply the same rules to each entry in `resources`.
 
 All other rows remain `observed` or keep their finding status, carry the
 preset's control hints, and bind no safeguard. That includes failed sign-ins,

@@ -5,6 +5,8 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Read findings from OCSF 1.3 to 1.10, which list `resources` instead of one `resource`, with the `ocsf/compliance_finding_1_3` and `ocsf/vulnerability_finding_1_3` presets. A finding on several resources becomes evidence for each one through the new `source.expand` mapping option. Add `ocsf/user_management` and `ocsf/role_management` for the classes that replace Account Change in OCSF 1.9.
+- Fix the `ocsf/group_management` preset recording OCSF 1.9 grants (add subgroup, attach policies, assign roles) as plain observations. They now block an access review pass until reviewed, as other grants do.
 - Give imported evidence a validity period by type: 366 days for assessor records and approved documents, 92 for periodic reviews, tests and logs. The period counts from when the work was done, so importing an old record again does not renew it. Connector-collected evidence, FedRAMP KSI records and unlisted types keep their current limits. A source with mixed limits now reports its shortest one.
 - Several people can open the investigation graph at once. A read beyond the concurrency limit now waits in a bounded line for up to `GRC_LAKE_GRAPH_QUEUE_SECONDS` (default 10) instead of failing at once with `503`. The number of graphs in memory is still capped by the same limits.
 - Workflows can now act on each finding. An action can repeat for every item an earlier step lists, with new steps to list new findings, open a fix task, and retest open fix tasks. The **Findings to fix tasks** template proposes tasks for approval each time evidence changes. No step closes a task; an independent person still verifies the fix.

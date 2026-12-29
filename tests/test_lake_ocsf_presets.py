@@ -13,6 +13,7 @@ from security_lakehouse.connector_runner import CONNECTOR_RAW_FILE, DEFAULT_TOKE
 from security_lakehouse.connector_state import append_config_event
 from security_lakehouse.io import read_json
 from security_lakehouse.lake_mapping import (
+    MappingError,
     compile_select,
     list_presets,
     load_preset,
@@ -40,6 +41,10 @@ EXPECTED_PRESETS = {
     "ocsf/device_inventory": 5001,
     "ocsf/data_security_finding": 2006,
     "ocsf/incident_finding": 2005,
+    "ocsf/compliance_finding_1_3": 2003,
+    "ocsf/vulnerability_finding_1_3": 2002,
+    "ocsf/user_management": 3007,
+    "ocsf/role_management": 3008,
 }
 
 
@@ -208,6 +213,8 @@ RESOURCE_TYPED_PRESETS = (
     "ocsf/vulnerability_finding",
     "ocsf/compliance_finding",
     "ocsf/security_finding",
+    "ocsf/compliance_finding_1_3",
+    "ocsf/vulnerability_finding_1_3",
 )
 EC2_A = "arn:aws:ec2:us-east-1:111122223333:instance/i-0aaa1111bbbb22223"
 EC2_B = "arn:aws:ec2:us-east-1:111122223333:instance/i-0ccc3333dddd44445"
@@ -432,7 +439,7 @@ def test_preset_rules_bind_catalog_safeguards_that_apply_to_the_asset_type() -> 
                 for member in safeguards[safeguard_id]["satisfies"]
             }
             assert set(controls) <= members, (name, rule["name"], set(controls) - members)
-    assert bound == 14
+    assert bound == 26
 
 
 @pytest.mark.parametrize(
@@ -440,6 +447,10 @@ def test_preset_rules_bind_catalog_safeguards_that_apply_to_the_asset_type() -> 
     [
         ("ocsf/account_change", "SG-IDENTITY-002"),
         ("ocsf/group_management", "SG-IDENTITY-002"),
+        ("ocsf/user_management", "SG-IDENTITY-002"),
+        ("ocsf/role_management", "SG-IDENTITY-002"),
+        ("ocsf/vulnerability_finding_1_3", VULN_SG),
+        ("ocsf/compliance_finding_1_3", BASELINE_SG),
         ("ocsf/vulnerability_finding", VULN_SG),
         ("ocsf/compliance_finding", BASELINE_SG),
     ],
@@ -447,12 +458,14 @@ def test_preset_rules_bind_catalog_safeguards_that_apply_to_the_asset_type() -> 
 def test_bound_rows_carry_only_tags_in_the_bound_safeguards_crosswalk(name: str, safeguard_id: str) -> None:
     payload = load_preset(name)
     crosswalk = {member["control_id"] for member in _safeguards()[safeguard_id]["satisfies"]}
-    [rule] = [item for item in payload["rules"] if item.get("safeguard_ids")]
-    assert rule["safeguard_ids"][0] == safeguard_id
-    # a rule without its own tags keeps the preset's, so those must fit the crosswalk too
-    tags = rule.get("controls", payload["fields"]["controls"]["const"])
-    assert tags
-    assert set(tags) <= crosswalk, set(tags) - crosswalk
+    rules = [item for item in payload["rules"] if item.get("safeguard_ids")]
+    assert rules
+    for rule in rules:
+        assert rule["safeguard_ids"][0] == safeguard_id
+        # a rule without its own tags keeps the preset's, so those must fit the crosswalk too
+        tags = rule.get("controls", payload["fields"]["controls"]["const"])
+        assert tags
+        assert set(tags) <= crosswalk, set(tags) - crosswalk
 
 
 def test_disabling_rules_restores_presence_only_mapping() -> None:
@@ -886,3 +899,153 @@ def test_missing_unknown_or_closed_source_status_is_not_a_control_verdict(preset
     assert event["status"] == "observed"
     assert event["attributes"]["source_status_id"] == state
     assert not event.get("safeguard_ids")
+
+
+# --------------------------------------------------------------------------------
+# OCSF 1.3 and later: findings list `resources`; 1.9 replaces Account Change
+# --------------------------------------------------------------------------------
+
+
+def _event_1_10(class_uid: int, **values: Any) -> dict[str, Any]:
+    return {
+        "metadata": {"uid": "syn-110", "version": "1.10.0", "product": {"name": "Synthetic"}},
+        "time": 1792929600000,
+        "time_dt": "2026-10-25T12:00:00Z",
+        "class_uid": class_uid,
+        "activity_id": 1,
+        "severity_id": 4,
+        "status_id": 1,
+        "cloud": {"provider": "AWS", "account": {"uid": "111122223333"}},
+        **values,
+    }
+
+
+def _finding_1_10(name: str, *resources: dict[str, Any], failing: bool = True) -> dict[str, Any]:
+    values: dict[str, Any] = {"finding_info": {"uid": "syn-finding"}, "resources": list(resources)}
+    if name == "ocsf/compliance_finding_1_3":
+        values["compliance"] = {"control": "EC2.8", "status_id": 3 if failing else 1}
+    else:
+        values["status_id"] = 1 if failing else 4
+    return _event_1_10(EXPECTED_PRESETS[name], **values)
+
+
+CURRENT_FINDING_PRESETS = ["ocsf/compliance_finding_1_3", "ocsf/vulnerability_finding_1_3"]
+
+
+@pytest.mark.parametrize("name", CURRENT_FINDING_PRESETS)
+@pytest.mark.parametrize("failing", [True, False])
+def test_a_finding_on_several_resources_is_evidence_for_each_of_them(name: str, failing: bool) -> None:
+    row = _finding_1_10(
+        name, {"uid": EC2_A, "type": "AwsEc2Instance"}, {"uid": EC2_B, "type": "AwsEc2Instance"}, failing=failing
+    )
+    result = map_rows(_preset(name), [row], collected_at=COLLECTED)
+    assert result.errors == []
+    assert validate_raw_events(result.events) == []
+    assert [event["entity"]["asset_id"] for event in result.events] == [EC2_A, EC2_B]
+    assert len({event["event_id"] for event in result.events}) == 2
+    for event in result.events:
+        assert event["status"] == ("open" if failing else "pass")
+        assert len(event["safeguard_ids"]) == 2
+        assert event["entity"]["asset_type"] == "host"
+        assert event["attributes"]["ocsf_version"] == "1.10.0"
+    reordered = dict(row, resources=row["resources"][::-1])
+    again = map_rows(_preset(name), [reordered], collected_at=COLLECTED).events
+    assert {event["event_id"] for event in again} == {event["event_id"] for event in result.events}
+
+
+@pytest.mark.parametrize("name", CURRENT_FINDING_PRESETS)
+def test_a_resource_without_an_identifier_is_a_gap_beside_the_readable_one(name: str) -> None:
+    row = _finding_1_10(name, {"uid": EC2_A, "type": "AwsEc2Instance"}, {"type": "AwsEc2Instance"})
+    result = map_rows(_preset(name), [row], collected_at=COLLECTED)
+    assert [event["entity"]["asset_id"] for event in result.events] == [EC2_A]
+    assert [error["error"] for error in result.errors] == ["fields.asset_id: no value"]
+
+
+@pytest.mark.parametrize("name", CURRENT_FINDING_PRESETS)
+@pytest.mark.parametrize("resources", [None, [], {}, "not-json", [{"uid": f"r-{i}"} for i in range(101)]])
+def test_a_finding_whose_resources_cannot_be_read_is_an_error(name: str, resources: Any) -> None:
+    result = map_rows(_preset(name), [dict(_finding_1_10(name), resources=resources)], collected_at=COLLECTED)
+    assert result.events == []
+    assert len(result.errors) == 1
+    assert result.errors[0]["error"].startswith("source.expand: ")
+
+
+def test_expanded_resources_may_arrive_as_a_json_string() -> None:
+    name = "ocsf/vulnerability_finding_1_3"
+    row = _finding_1_10(name, {"uid": EC2_A, "type": "AwsEc2Instance"}, {"uid": IMAGE, "type": "AwsEcrContainerImage"})
+    row["RESOURCES"] = json.dumps(row.pop("resources"))
+    events = map_rows(_preset(name), [row], collected_at=COLLECTED).events
+    assert [event["entity"]["asset_type"] for event in events] == ["host", "container_image"]
+
+
+@pytest.mark.parametrize("expand", ["resources[0]", "a.b", "", 3, "x; drop table y"])
+def test_expand_accepts_only_a_top_level_column(expand: Any) -> None:
+    with pytest.raises(MappingError, match="source.expand"):
+        resolve_mapping_ref({"preset": "ocsf/vulnerability_finding_1_3", "source": {"table": "t", "expand": expand}})
+
+
+USER = {"user": {"uid": "u-1", "name": "alice"}}
+ROLE = {"iam_role": {"uid": "r-1", "name": "deployer"}}
+GROUP = {"group": {"uid": "g-1", "name": "admins"}}
+
+
+@pytest.mark.parametrize(
+    ("name", "subject", "activity", "extra", "flagged"),
+    [
+        *[("ocsf/user_management", USER, activity, {}, True) for activity in (10, 14, 16)],
+        *[("ocsf/user_management", USER, activity, {}, False) for activity in (1, 3, 11, 13, 15, 17)],
+        ("ocsf/user_management", USER, 2, {}, False),
+        ("ocsf/user_management", USER, 2, {"privileges": ["admin"]}, True),
+        ("ocsf/user_management", USER, 2, {"policies": [{"name": "Admin"}]}, True),
+        ("ocsf/user_management", USER, 2, {"iam_roles": [{"name": "admin"}]}, True),
+        *[("ocsf/role_management", ROLE, activity, {}, True) for activity in (4, 6, 8)],
+        *[("ocsf/role_management", ROLE, activity, {}, False) for activity in (1, 3, 5, 7, 9)],
+        ("ocsf/role_management", ROLE, 2, {"updated_role": {"policies": [{"name": "Admin"}]}}, True),
+        ("ocsf/role_management", ROLE, 2, {"updated_role": {"privileges": ["admin"]}}, True),
+        *[("ocsf/group_management", GROUP, activity, {}, True) for activity in (1, 3, 7, 10, 12)],
+        *[("ocsf/group_management", GROUP, activity, {}, False) for activity in (2, 4, 5, 6, 8, 9, 11, 13)],
+        ("ocsf/group_management", GROUP, 9, {"privileges": ["admin"]}, True),
+    ],
+)
+def test_current_identity_activities_flag_each_successful_grant_for_review(
+    name: str, subject: dict[str, Any], activity: int, extra: dict[str, Any], flagged: bool
+) -> None:
+    def outcome(status_id: int) -> tuple[str, list[str]]:
+        row = _event_1_10(EXPECTED_PRESETS[name], activity_id=activity, status_id=status_id, **subject, **extra)
+        [event] = map_rows(_preset(name), [row], collected_at=COLLECTED).events
+        assert validate_raw_events([event]) == []
+        return event["status"], event.get("safeguard_ids", [])
+
+    assert outcome(1) == (("not_evaluated", ["SG-IDENTITY-002"]) if flagged else ("observed", []))
+    # a failed change granted nothing
+    assert outcome(2) == ("observed", [])
+
+
+@pytest.mark.parametrize(("name", "subject"), [("ocsf/user_management", "user"), ("ocsf/role_management", "iam_role")])
+def test_current_identity_presets_require_the_changed_subject(name: str, subject: str) -> None:
+    result = map_rows(_preset(name), [_event_1_10(EXPECTED_PRESETS[name], **{subject: {}})], collected_at=COLLECTED)
+    assert result.events == []
+    assert result.errors[0]["error"] == "fields.asset_id: no value"
+
+
+def test_every_resource_of_a_failing_finding_fails_in_the_assessment(tmp_path: Path) -> None:
+    from security_lakehouse.io import write_jsonl
+
+    now = datetime.now(UTC)
+    name = "ocsf/vulnerability_finding_1_3"
+    hosts = [{"uid": EC2_A, "type": "AwsEc2Instance"}, {"uid": EC2_B, "type": "AwsEc2Instance"}]
+    failing = _finding_1_10(name, *hosts)
+    fixed = _finding_1_10(name, *hosts, {"uid": EC2_C, "type": "AwsEc2Instance"}, failing=False)
+    fixed["finding_info"] = {"uid": "syn-finding-fixed"}
+    rows = [dict(row, time_dt=(now - timedelta(hours=1)).isoformat()) for row in (failing, fixed)]
+    result = map_rows(_preset(name), rows, collected_at=now)
+    assert result.errors == []
+    raw = tmp_path / "raw.jsonl"
+    write_jsonl(raw, result.events)
+    run_pipeline(raw, tmp_path / "out", tenant_id="platform-tenant")
+    assessment = read_json(tmp_path / "out" / "gold/ccf_assessment.json")
+    assert {
+        item["asset_id"]: item["status"]
+        for item in assessment["asset_results"]
+        if item["safeguard_id"] == "SG-VULNFINDINGS-001"
+    } == {EC2_A: "fail", EC2_B: "fail", EC2_C: "pass"}
