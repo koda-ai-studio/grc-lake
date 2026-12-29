@@ -163,6 +163,21 @@ def test_observed_sign_ins_support_requirements_without_counting_toward_them(tmp
     assert SIGN_IN not in requirement["reviewed_safeguard_ids"]
 
 
+@pytest.mark.parametrize(
+    "safeguard_id,controls",
+    [
+        ("SG-VULNFINDINGS-001", {"NIST-800-53-SI-2", "NIST-800-53-RA-5", "SOC2-CC7.1", "ISO27001-A.8.8"}),
+        ("SG-CONFIGCHECK-001", {"NIST-800-53-CM-6"}),
+    ],
+)
+def test_provider_findings_support_requirements_without_claiming_them(safeguard_id, controls):
+    """Open or closed findings and single checks show neither process, deadlines nor an approved baseline."""
+    [definition] = [row for row in load_safeguards()["safeguards"] if row["safeguard_id"] == safeguard_id]
+    assert {member["control_id"]: member["role"] for member in definition["satisfies"]} == dict.fromkeys(
+        controls, "supporting"
+    )
+
+
 @pytest.mark.parametrize("roles,valid", [(("supporting", "inherited"), True), (("supporting", "equivalent"), False)])
 def test_only_a_safeguard_that_claims_no_requirement_may_omit_a_primary(roles, valid):
     payload = json.loads(json.dumps(load_safeguards()))

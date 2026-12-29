@@ -24,7 +24,7 @@ EVALUATED_AT = datetime(2026, 12, 29, 12, tzinfo=UTC)
 
 EXPECTED_SHA256 = {
     "gold/asset_risk.jsonl": "227a75dbcdf5d973c61784123559f5cc91bad84146991a28ad8d845987b23717",
-    "gold/ccf_assessment.json": "683364f13b480652d6daa255555a108d08bb805256fe11b8710ee191f5280242",
+    "gold/ccf_assessment.json": "75e072a3a1f56a41365de75f6590ded641c292d15fd3d0dc28862948afd983ac",
     "gold/control_posture.jsonl": "6e99710783f105c97c6e81fbf01eadfb8a0255a808ae03483b0db58affa495e6",
     "gold/metrics.json": "a8cfe90aabf7d989255ce40e43bfdd9c3c6fd160f1e40ec6f75de3a7f5e10c6f",
     "silver/normalized_events.jsonl": "b11ed7005eb4ad6baf2e6f331499ab50cfd119429d6dc8d6d2549d0d4cdea95a",

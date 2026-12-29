@@ -5,6 +5,8 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Relabel the proposed `SG-VULNFINDINGS-001` mappings (SOC 2 CC7.1, ISO 27001 A.8.8, NIST 800-53 RA-5 and SI-2) and the `SG-CONFIGCHECK-001` mapping (NIST 800-53 CM-6) as `supporting`, so a closed finding or a passing configuration check never counts toward a requirement. This covers OCSF, Snyk, AWS, Azure and Google Cloud evidence for these safeguards
+
 ## 0.3.28 - 2026-12-29
 
 - Read findings from OCSF 1.3 to 1.10, which list `resources` instead of one `resource`, with the `ocsf/compliance_finding_1_3` and `ocsf/vulnerability_finding_1_3` presets. A finding on several resources becomes evidence for each one through the new `source.expand` mapping option. Add `ocsf/user_management` and `ocsf/role_management` for the classes that replace Account Change in OCSF 1.9.
