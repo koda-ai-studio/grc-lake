@@ -39,6 +39,7 @@ release workflow does not publish it.
 
 This candidate adds OCSF 1.3 to 1.10 findings and user, role and group grants, an
 OpenControl export of reviewed mappings, evidence validity periods by type,
+framework results that stop passing when their evidence expires,
 workflows that turn findings into approved and retested fix tasks, an asset
 inventory page, a bounded waiting line for the investigation graph, and SDK cursor
 pagination. It also fixes evidence text resolving workflow secrets, fix tasks closing
@@ -59,6 +60,14 @@ Results can change after upgrading, because imported evidence now expires by typ
   unknown or warning findings, now block a pass. Re-ingest source history to apply this
   to records already in a lake.
 - Run the pipeline once after upgrading so stored results use the new rules.
+- A framework requirement stops passing as soon as its evidence expires, without a new
+  pipeline run. The assessment then carries `reevaluated_at`, and finding IDs in live
+  OSCAL exports change.
+
+Known limits: a control's own test result still changes only with a pipeline run, so
+`status: pass` can appear next to `ccf_status: stale`. The first framework read after
+evidence changes status re-evaluates the lake; a local synthetic check took 2.3 seconds
+for 10,000 records.
 
 A bounded in-place upgrade from 0.3.27 source to the candidate source kept 59 synthetic
 evidence records and their hash, every existing lake file except the request audit log,

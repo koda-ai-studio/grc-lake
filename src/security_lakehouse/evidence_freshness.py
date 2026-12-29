@@ -9,6 +9,7 @@ the evidence type for imported records.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -19,6 +20,7 @@ from security_lakehouse.models import instant_sort_key, parse_event_time, utc_is
 
 STALE_STATUSES = {"stale", "expired", "missing"}
 IMPORTED_CONNECTOR_ID = "managed-local-evidence"
+_FUTURE_REASON = "evidence collection timestamp is in the future"
 STATUS_SCORES = {"fresh": 100, "stale": 30, "expired": 0, "missing": 0}
 
 SOURCE_CONNECTOR_ALIASES = {
@@ -91,28 +93,37 @@ def freshness_records_with_sources(
     return sorted(pairs, key=lambda pair: (pair[0]["status"], pair[0]["source"], pair[0]["event_id"]))
 
 
+def freshness_status_changes(record: dict[str, Any]) -> Iterator[datetime]:
+    """Yield the instants at which one freshness record changes status.
+
+    A record is ``missing`` before its collection time, ``fresh`` until its
+    age passes the limit in whole minutes, ``stale`` until it passes twice the
+    limit, then ``expired``.
+    """
+    collected_raw = record.get("evidence_collected_at")
+    if not collected_raw:
+        return
+    collected = parse_event_time(str(collected_raw)).astimezone(UTC)
+    slo = int(record["freshness_slo_minutes"])
+    expires_raw = record.get("expires_at")
+    expires = parse_event_time(str(expires_raw)) if expires_raw else collected + timedelta(minutes=slo)
+    yield collected
+    yield expires + timedelta(minutes=1)
+    yield expires + timedelta(minutes=slo + 1)
+
+
 def freshness_status_interval(
     records: list[dict[str, Any]], evaluated_at: datetime
 ) -> tuple[datetime | None, datetime | None]:
     """Return ``[since, until)`` around ``evaluated_at`` in which no record changes status.
 
-    A record is ``missing`` before its collection time, ``fresh`` until its
-    age passes the limit in whole minutes, ``stale`` until it passes twice the
-    limit, then ``expired``; those instants are its only status changes. A bound
-    is ``None`` when no change lies on that side.
+    A bound is ``None`` when no change lies on that side.
     """
     evaluated_at = evaluated_at.astimezone(UTC)
     since: datetime | None = None
     until: datetime | None = None
     for record in records:
-        collected_raw = record.get("evidence_collected_at")
-        if not collected_raw:
-            continue
-        collected = parse_event_time(str(collected_raw)).astimezone(UTC)
-        slo = int(record["freshness_slo_minutes"])
-        expires_raw = record.get("expires_at")
-        expires = parse_event_time(str(expires_raw)) if expires_raw else collected + timedelta(minutes=slo)
-        for change in (collected, expires + timedelta(minutes=1), expires + timedelta(minutes=slo + 1)):
+        for change in freshness_status_changes(record):
             if change <= evaluated_at:
                 since = change if since is None or change > since else since
             elif until is None or change < until:
@@ -359,15 +370,50 @@ def _freshness_record(
             "score": 0,
             "age_minutes": None,
             "expires_at": None,
-            "reason": "evidence collection timestamp is in the future",
+            "reason": _FUTURE_REASON,
             "next_action": _next_action("missing", source),
         }
     started_at = collected_at
     if period_days is not None and row.get("event_time"):
         # Importing an old record again must not renew the work it describes.
         started_at = min(collected_at, parse_event_time(str(row["event_time"])).astimezone(UTC))
+    return {
+        **_base_record(row, connector_id, evaluated_at, slo_minutes),
+        **_aged_fields(started_at, slo_minutes, evaluated_at, source, period_days),
+    }
+
+
+def refresh_record(record: dict[str, Any], evaluated_at: datetime) -> dict[str, Any]:
+    """Return a stored freshness record as it stands at a later ``evaluated_at``.
+
+    A record with no usable evidence stays as stored.
+    """
+    slo_minutes = int(record.get("freshness_slo_minutes") or 0)
+    period_days = validity_days(_record_evidence_types(record))
+    if not slo_minutes:
+        return record
+    if record.get("expires_at"):
+        started_at = parse_event_time(str(record["expires_at"])).astimezone(UTC) - timedelta(minutes=slo_minutes)
+    elif record.get("reason") == _FUTURE_REASON and period_days is None:
+        started_at = parse_event_time(str(record["evidence_collected_at"])).astimezone(UTC)
+    else:
+        return record
+    if started_at > evaluated_at:
+        return record
+    if record.get("connector_id") != IMPORTED_CONNECTOR_ID or slo_minutes != (period_days or 0) * 24 * 60:
+        period_days = None
+    source = str(record.get("source") or "unknown")
+    return {
+        **record,
+        "evaluated_at": utc_iso(evaluated_at),
+        **_aged_fields(started_at, slo_minutes, evaluated_at, source, period_days),
+    }
+
+
+def _aged_fields(
+    started_at: datetime, slo_minutes: int, evaluated_at: datetime, source: str, period_days: int | None
+) -> dict[str, Any]:
     age_minutes = int((evaluated_at - started_at).total_seconds() // 60)
-    expires_at = started_at + timedelta(minutes=slo_minutes)
     if age_minutes <= slo_minutes:
         status = "fresh"
     elif age_minutes <= slo_minutes * 2:
@@ -375,11 +421,10 @@ def _freshness_record(
     else:
         status = "expired"
     return {
-        **_base_record(row, connector_id, evaluated_at, slo_minutes),
         "status": status,
         "score": STATUS_SCORES[status],
         "age_minutes": age_minutes,
-        "expires_at": utc_iso(expires_at),
+        "expires_at": utc_iso(started_at + timedelta(minutes=slo_minutes)),
         "reason": _reason(status, source, slo_minutes, period_days),
         "next_action": _next_action(status, source),
     }
@@ -505,7 +550,9 @@ __all__ = [
     "build_evidence_freshness",
     "build_freshness_summary",
     "freshness_records_with_sources",
+    "freshness_status_changes",
     "freshness_status_interval",
+    "refresh_record",
     "stale_control_ids",
     "summarize_control_freshness",
     "summarize_source_freshness",

@@ -73,8 +73,15 @@ def write_projection(connection: sqlite3.Connection, assessment: dict[str, Any])
 
 
 @contextmanager
-def _projection(lake: Path):
+def _projection(lake: Path, *, sealed: bool = False):
+    from security_lakehouse.current_results import current_assessment
+
     try:
+        current = None if sealed else current_assessment(lake)
+        if current is not None:
+            with _read_only(current.path) as connection:
+                yield connection
+            return
         lake = resolve_path(lake)
         expected = pinned_path(lake / "mart/security_lakehouse.sqlite").absolute()
         path = resolve_path(expected, base_dir=lake)
@@ -87,19 +94,26 @@ def _projection(lake: Path):
             raise CcfReadError("CCF projection redirects outside its pinned generation")
         if version not in {1, PROJECTION_VERSION}:
             raise CcfReadError("unsupported CCF projection")
-        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as connection:
-            connection.execute("PRAGMA query_only=ON")
-            connection.execute("PRAGMA cache_size=-1024")
-            connection.execute("PRAGMA temp_store=FILE")
-            connection.execute("BEGIN")
+        with _read_only(path) as connection:
             yield connection
     except (sqlite3.Error, OSError, ValueError) as exc:
         raise CcfReadError("CCF assessment projection is unavailable") from exc
 
 
+@contextmanager
+def _read_only(path: Path):
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as connection:
+        connection.execute("PRAGMA query_only=ON")
+        connection.execute("PRAGMA cache_size=-1024")
+        connection.execute("PRAGMA temp_store=FILE")
+        connection.execute("BEGIN")
+        yield connection
+
+
 @generation_reader
-def read_summary(lake: Path) -> dict[str, Any] | None:
-    with _projection(lake) as connection:
+def read_summary(lake: Path, *, sealed: bool = False) -> dict[str, Any] | None:
+    """The assessment without its asset results, as it stands now or as ``sealed`` by its run."""
+    with _projection(lake, sealed=sealed) as connection:
         if connection is None:
             return None
         row = connection.execute("SELECT payload FROM ccf_summary").fetchone()

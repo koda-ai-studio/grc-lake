@@ -49,6 +49,7 @@ from urllib.parse import quote
 from security_lakehouse.assessment import _assessment_hash, load_snapshot
 from security_lakehouse.catalog import load_control_catalog, load_framework_registry
 from security_lakehouse.ccf_requirement_results import ccf_result_fields, load_requirement_results
+from security_lakehouse.current_results import reevaluation_time
 from security_lakehouse.evidence_provenance import contains_synthetic_evidence
 from security_lakehouse.generations import generation_identity, generation_reader, pin_generation, verify_generation
 from security_lakehouse.io import file_sha256, read_json, read_jsonl, resolve_path
@@ -351,8 +352,13 @@ def build_assessment_results(
         # reusing build_current_posture()'s unrelated posture-wide hash, and
         # source the generation identity directly -- both are cheap reads.
         evaluated_at = started
+        reevaluated_at = reevaluation_time(lake)
         canonical = json.dumps(
-            sorted(controls, key=lambda r: str(r.get("control_id"))),
+            [
+                *sorted(controls, key=lambda r: str(r.get("control_id"))),
+                # Findings whose evidence has since expired are a different result.
+                *([{"reevaluated_at": utc_iso(reevaluated_at)}] if reevaluated_at else []),
+            ],
             sort_keys=True,
             separators=(",", ":"),
             default=str,
@@ -381,7 +387,7 @@ def build_assessment_results(
         for event in read_jsonl(source_lake / "silver/normalized_events.jsonl", missing_ok=True, base_dir=source_lake):
             for control_id in set(event.get("control_ids", [])):
                 inputs.setdefault(control_id, []).append(event)
-    ccf_results = load_requirement_results(source_lake)
+    ccf_results = load_requirement_results(source_lake, sealed=bool(snapshot_id))
     observations: list[JsonObject] = []
     findings: list[JsonObject] = []
     control_selections: list[JsonObject] = []

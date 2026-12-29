@@ -3026,9 +3026,10 @@ def _assessment_tests(args: argparse.Namespace) -> int:
 
 
 def _assessment_stale_evidence(args: argparse.Namespace) -> int:
-    path = Path(args.lake) / "gold" / "evidence_freshness.jsonl"
-    if path.exists():
-        rows = read_jsonl(path)
+    if (Path(args.lake) / "gold" / "evidence_freshness.jsonl").exists():
+        from security_lakehouse.current_results import current_freshness
+
+        rows = current_freshness(args.lake)
     else:
         from security_lakehouse.evidence_freshness import build_evidence_freshness
 

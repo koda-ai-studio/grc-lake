@@ -23,6 +23,13 @@ original JSON compatibility path. Normal evaluation after an upgrade rebuilds
 the projection because its version participates in incremental invalidation.
 Historical generation files remain unchanged.
 
+When evidence has changed freshness status since the evaluation, the first live read
+evaluates the sealed evidence again and writes the same projection to a private
+temporary file. Later reads in that process use it until the next status change, so
+only that first read depends on the size of the lake. `meta.generation` does not
+change; compare `reevaluated_at` on the assessment summary as well when combining
+pages. See [results between pipeline runs](EVIDENCE_EVALUATION_SEMANTICS.md#results-between-pipeline-runs).
+
 This bounds Python materialization by returned row content plus catalog size,
 not by the entire observed asset population. One asset may still carry a large
 evidence/reason list. Exact counts and unindexed/list sorts can scan rows or use

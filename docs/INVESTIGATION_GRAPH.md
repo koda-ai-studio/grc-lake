@@ -118,6 +118,11 @@ A posture `pass` is not a framework result. Only `ccf_status` reflects the revie
 
 Graph versions are content hashes built in a deterministic order, so every worker process and restart serving the same generation and overlays returns the same `version`.
 
+`version` covers the stored generation. When evidence has changed freshness status
+since the run, `ccf_status`, safeguard `status` and the evidence freshness fields of
+the returned nodes are brought up to date without rebuilding the graph or changing
+its `version`. See [results between pipeline runs](EVIDENCE_EVALUATION_SEMANTICS.md#results-between-pipeline-runs).
+
 ## API
 
 `GET /api/v1/graph/investigation` requires `read` scope and uses the authenticated tenant's lake and vendor assessments.
