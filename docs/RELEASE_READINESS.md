@@ -69,7 +69,8 @@ Known limits: a control's own test result still changes only with a pipeline run
 evidence changes status re-evaluates the lake; a local synthetic check took 2.3 seconds
 for 10,000 records.
 
-A bounded in-place upgrade from 0.3.27 source to the candidate source kept 59 synthetic
+A bounded in-place upgrade from 0.3.27 source to commit `950c88d1`, taken before the
+expired-evidence change and the final audit fixes, kept 59 synthetic
 evidence records and their hash, every existing lake file except the request audit log,
 which records the check's own reads, and the snapshot chain. An API key, an open fix
 task and a workflow paused for approval all still worked. This does not qualify a
