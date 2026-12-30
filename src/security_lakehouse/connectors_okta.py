@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from security_lakehouse import netguard
-from security_lakehouse.connector_errors import CollectionGapError
+from security_lakehouse.connector_errors import CollectionGapError, unreadable_item_gaps
 from security_lakehouse.connector_ids import stable_id_slug
 from security_lakehouse.http_response import read_json_response
 from security_lakehouse.ingestion import backoff
@@ -208,14 +208,42 @@ def collect_okta_evidence(
     org = _org_slug(client.org_url)
     rows: list[dict[str, Any]] = []
 
+    unreadable: list[int] = []
     users = client.users()
     for user in users:
         user_id = str(user.get("id") or "").strip()
         if not user_id:
             continue
         rows.append(_user_event(client.org_url, org, user, now, tenant_id))
-        factors = _safe_factors(client, user_id)
+        factors: list[dict[str, Any]] | None
+        try:
+            factors = client.factors(user_id)
+        except urllib.error.HTTPError as exc:
+            # Permission/provider failures establish neither enrollment nor absence.
+            factors = None
+            unreadable.append(exc.code)
         rows.append(_mfa_event(client.org_url, org, user_id, user, factors, now, tenant_id))
+
+    for attributes in unreadable_item_gaps(
+        unreadable, item="MFA factors", collection="user_factors", api="Okta", permission="okta.users.read"
+    ):
+        rows.append(
+            _event(
+                org=org,
+                org_url=client.org_url,
+                collected_at=now,
+                tenant_id=tenant_id,
+                signal=f"user_factors_{attributes['reason']}_gap",
+                event_type="okta.collection_gap",
+                asset_id=f"okta:org:{org}",
+                asset_type="identity_population",
+                controls=[],
+                status="not_evaluated",
+                severity="info",
+                evidence_ref=f"{client.org_url}/api/v1/users",
+                attributes=attributes,
+            )
+        )
 
     for policy in client.policies():
         policy_id = str(policy.get("id") or "").strip()
@@ -325,8 +353,8 @@ def _mfa_event(
             "mfa_enrolled": enrolled if factors is not None else None,
             "factor_read_complete": factors is not None,
             "mfa_applicable": applicable,
-            "active_factor_count": len(active_factors),
-            "factor_types": factor_types,
+            "active_factor_count": len(active_factors) if factors is not None else None,
+            "factor_types": factor_types if factors is not None else None,
             "lifecycle_status": lifecycle,
             "needs_mfa": needs_mfa,
         },
@@ -414,14 +442,6 @@ def _event(
         },
         "attributes": attributes,
     }
-
-
-def _safe_factors(client: OktaClient | OktaFixtureClient, user_id: str) -> list[dict[str, Any]] | None:
-    try:
-        return client.factors(user_id)
-    except urllib.error.HTTPError:
-        # Permission/provider failures establish neither enrollment nor absence.
-        return None
 
 
 def _org_slug(org_url: str) -> str:
