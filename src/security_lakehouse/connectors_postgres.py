@@ -78,6 +78,8 @@ def system_ca_file() -> str:
 
 
 def _ip(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    if "%" in host:  # an IPv6 zone can hold a comma, which libpq reads as a second host
+        return None
     try:
         return ipaddress.ip_address(host)
     except ValueError:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -565,3 +565,71 @@ def test_iceberg_table_over_the_limit_is_read_to_the_end(
     assert syncs >= 3
     rows = read_jsonl(lake / "raw/connector_events.jsonl")
     assert {row["attributes"]["source_id"][0] for row in rows} == {"a", "b", "d", *(f"n{i}" for i in range(10))}
+
+
+HOURLY = [datetime(2026, 9, 20 + index // 12, index % 12, 30, tzinfo=UTC) for index in range(30)]
+
+
+def _hourly_rows(kind: str) -> tuple[list[dict[str, Any]], Any]:
+    """Thirty rows, newest first, whose time column is stored as text or as a whole day."""
+    rows = []
+    for index, when in reversed(list(enumerate(HOURLY))):
+        row = _row(f"h{index}", 1)
+        if kind == "date":
+            row["time_dt"] = (when + timedelta(days=index % 12)).date()
+        elif kind == "offset":
+            row["time_dt"] = when.astimezone(timezone(timedelta(hours=-5))).isoformat()
+        else:
+            row["time_dt"] = when.strftime("%Y-%m-%d %H:%M:%S")
+        rows.append(row)
+    column = pa.date32() if kind == "date" else pa.string()
+    return rows, pa.schema([pa.field("time_dt", column) if field.name == "time_dt" else field for field in SCHEMA])
+
+
+@pytest.mark.parametrize("storage", ["iceberg", "parquet"])
+@pytest.mark.parametrize("kind", ["space", "offset", "date"])
+def test_times_stored_as_text_or_dates_are_read_to_the_end(
+    sql_catalog: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, storage: str, kind: str
+) -> None:
+    import pyarrow.parquet as pq
+
+    rows, schema = _hourly_rows(kind)
+    data = pa.Table.from_pylist(rows, schema=schema)
+    if storage == "iceberg":
+        sql_catalog.create_table("sec.text_time", schema=schema).append(data)
+        reader: Any = _reader(sql_catalog)
+    else:
+        pq.write_table(data, tmp_path / "events.parquet")
+        reader = ice.ParquetDatasetReader(
+            {"sec.text_time": str(tmp_path / "events.parquet")},
+            initial_window_days=0,
+            env={LOCAL_ROOT_ENV: str(tmp_path)},
+        )
+    monkeypatch.setattr(connector_runner, "build_reader", lambda *args, **kwargs: reader)
+    lake = tmp_path / "lake"
+    append_config_event(
+        lake,
+        connector_id="iceberg-parquet-lake",
+        state="enabled",
+        actor="test",
+        credentials={"catalog_type": "glue", "region": "us-east-1"},
+        options={
+            "mapping": {"preset": "ocsf/api_activity", "source": {"table": "sec.text_time", "lookback_minutes": 0}},
+            "max_rows_per_sync": 7,
+        },
+    )
+    for _ in range(12):
+        if not connector_runner.run_connector_sync(
+            lake, connector_id="iceberg-parquet-lake", materialize=False
+        ).coverage_gaps:
+            break
+    landed = {row["attributes"]["source_id"][0] for row in read_jsonl(lake / "raw/connector_events.jsonl")}
+    assert landed == {f"h{index}" for index in range(30)}
+
+
+def test_a_text_time_that_cannot_be_read_is_reported(sql_catalog: Any) -> None:
+    rows, schema = _hourly_rows("space")
+    rows[0]["time_dt"] = "yesterday"
+    sql_catalog.create_table("sec.text_time", schema=schema).append(pa.Table.from_pylist(rows[:3], schema=schema))
+    fetched = _reader(sql_catalog).fetch_mapping_rows(_api_spec("sec.text_time"), since="2026-09-20T00:00:00Z", limit=9)
+    assert [row["time_dt"] for row in fetched] == [rows[2]["time_dt"], rows[1]["time_dt"], "yesterday"]

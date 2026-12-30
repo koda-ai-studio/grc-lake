@@ -487,7 +487,7 @@ class _FakeSnowflakeCursor:
         self._rows = rows
         self.description = description
 
-    def execute(self, _query: str) -> None:
+    def execute(self, _query: str, _params: object = None) -> None:
         return None
 
     def fetchall(self) -> list[tuple[Any, ...]]:
@@ -537,3 +537,22 @@ class _FakeSnowflakeDiscoveryCursor:
 
     def close(self) -> None:
         return None
+
+
+def test_mapped_reads_use_a_utc_session() -> None:
+    """A TIMESTAMP_NTZ column is compared in the session zone and read as UTC."""
+    from security_lakehouse.lake_mapping import resolve_mapping_ref
+
+    seen: list[dict[str, Any]] = []
+
+    class Connector(_FakeSnowflakeConnector):
+        def connect(self, **params: Any) -> Any:
+            seen.append(params)
+            return super().connect(**params)
+
+    client = object.__new__(SnowflakeClient)
+    client._connector = Connector(rows=[], description=[("TIME_DT",)])
+    client.query_params = {"account": "synthetic"}
+    spec = resolve_mapping_ref({"preset": "ocsf/authentication", "source": {"table": "events"}})
+    assert client.fetch_mapping_rows(spec, since="2026-06-01T00:00:00Z", limit=5) == []
+    assert seen == [{"account": "synthetic", "session_parameters": {"TIMEZONE": "UTC"}}]
