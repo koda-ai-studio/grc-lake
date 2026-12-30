@@ -535,3 +535,33 @@ def test_real_parquet_read_reports_overflow(tmp_path):
     [gap] = [row for row in events if row["attributes"].get("collection_gap")]
     assert gap["attributes"]["reason"] == "row_limit_exceeded"
     assert len(events) == 3
+
+
+def test_iceberg_table_over_the_limit_is_read_to_the_end(
+    sql_catalog: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table = sql_catalog.load_table("sec.cloud_trail_mgmt")
+    table.append(pa.Table.from_pylist([_row(f"n{i}", 10 + i // 2) for i in range(10)], schema=SCHEMA))
+    monkeypatch.setattr(connector_runner, "build_reader", lambda *args, **kwargs: _reader(sql_catalog))
+    lake = tmp_path / "lake"
+    append_config_event(
+        lake,
+        connector_id="iceberg-parquet-lake",
+        state="enabled",
+        actor="test",
+        credentials={"catalog_type": "glue", "region": "us-east-1"},
+        options={
+            "mapping": {
+                "preset": "ocsf/api_activity",
+                "source": {"table": "sec.cloud_trail_mgmt", "lookback_minutes": 0},
+            },
+            "max_rows_per_sync": 3,
+        },
+    )
+    syncs = 0
+    while connector_runner.run_connector_sync(lake, connector_id="iceberg-parquet-lake").coverage_gaps:
+        syncs += 1
+        assert syncs < 12
+    assert syncs >= 3
+    rows = read_jsonl(lake / "raw/connector_events.jsonl")
+    assert {row["attributes"]["source_id"][0] for row in rows} == {"a", "b", "d", *(f"n{i}" for i in range(10))}

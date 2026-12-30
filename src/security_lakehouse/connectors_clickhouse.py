@@ -25,7 +25,7 @@ from security_lakehouse.lake_mapping import (
     MappingSpec,
     compile_select,
     probe_mappings,
-    read_fixture_table,
+    read_fixture_rows,
     resolve_mappings,
 )
 from security_lakehouse.models import parse_event_time, utc_iso
@@ -205,8 +205,7 @@ class ClickHouseFixtureClient:
         return [row for row in rows if str(row.get("event_time") or "") > since]
 
     def fetch_mapping_rows(self, spec: MappingSpec, *, since: str | None, limit: int) -> list[dict[str, Any]]:
-        _ = since, limit  # fixtures return the whole table; map_rows applies the same bound
-        return read_fixture_table(self.fixture, spec.source_table)
+        return read_fixture_rows(self.fixture, spec, since=since, limit=limit)
 
     def show_tables(self) -> list[str]:
         return [path.stem for path in self.fixture.glob("*.json")]

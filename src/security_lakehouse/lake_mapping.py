@@ -36,7 +36,7 @@ import re
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache, partial
@@ -195,6 +195,8 @@ class MapResult:
     errors: list[dict[str, Any]] = field(default_factory=list)
     filtered: int = 0
     truncated: bool = False
+    # Index of the row where ``max_events`` stopped the mapping.
+    stopped_at: int | None = None
 
 
 @dataclass(frozen=True)
@@ -767,6 +769,7 @@ def map_rows(
                 continue
             if max_events is not None and len(result.events) >= max_events:
                 result.truncated = True
+                result.stopped_at = index - 1
                 return result
             result.events.append(event)
     return result
@@ -1096,6 +1099,71 @@ def capture_mapping_stats() -> Iterator[list[dict[str, Any]]]:
         _PREVIEW_SINK.reset(token)
 
 
+@dataclass(frozen=True)
+class MappingCursor:
+    """Where the next sync of one incremental mapping starts."""
+
+    # None reads from the beginning.
+    position: str | None
+    # The last read hit the row limit: continue exactly at ``position``, without the lookback.
+    catching_up: bool = False
+    # Rows skipped as unmappable since this catch-up started.
+    unmapped: int = 0
+    # First position reached inside the lookback, where rows may still arrive late.
+    replay_from: str | None = None
+    # Where this catch-up began, to start over when it skipped unmappable rows.
+    began_at: str | None = None
+
+
+@dataclass
+class MappingProgress:
+    """Read positions of one connector scope, updated by each collection."""
+
+    scope_id: str
+    cursors: dict[str, MappingCursor]
+    # Mappings read to the end, without errors, by this collection.
+    completed: set[str] = field(default_factory=set)
+
+
+_PROGRESS: ContextVar[MappingProgress | None] = ContextVar("lake_mapping_progress", default=None)
+
+
+@contextmanager
+def track(progress: MappingProgress | None) -> Iterator[None]:
+    """Let collections inside the block resume from, and update, ``progress``."""
+    token = _PROGRESS.set(progress)
+    try:
+        yield
+    finally:
+        _PROGRESS.reset(token)
+
+
+def _resume_point(spec: MappingSpec, rows: list[dict[str, Any]], unread: int, after: datetime | None) -> str | None:
+    """Time of the first unread row, or None when continuing there could skip rows or repeat forever.
+
+    Every older row was read, because readers return the oldest rows first. Rows
+    sharing that time are read again, and stable ids keep them from duplicating.
+    """
+    first = last = None
+    for row in rows[: unread + 1]:
+        try:
+            moment = _observed_time(spec, _lower_keys(row))
+        except _RowError:
+            continue
+        if last is not None and moment < last:
+            return None
+        first, last = first or moment, moment
+    if first is None or last is None or last == first or (after is not None and last <= after):
+        return None
+    return utc_iso(last)
+
+
+def _undated_rows(spec: MappingSpec, fetch: RowFetcher) -> int:
+    """1 when a matching row has no observed time, since a read bounded by time never returns it."""
+    undated = replace(spec, filters=(*spec.filters, Filter(spec.observed_column, "is_null")), incremental=False)
+    return int(any(_passes_filters(undated, _lower_keys(row)) for row in fetch(undated, None, 1)))
+
+
 def unevaluable_safeguards(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Safeguard bindings the CCF evaluator will leave ``not_evaluated`` whatever the row's outcome."""
     from security_lakehouse.ccf_evaluation import EVIDENCE_TYPE_MISMATCH_REASON, NO_EVIDENCE_CONTRACT_REASON
@@ -1140,16 +1208,27 @@ def collect_mapped_evidence(
 
     Unmappable rows make a collection partial and prevent positive verdicts
     for that mapping. If every fetched row fails, the sync fails closed.
+
+    Inside ``track``, an incremental mapping that hits ``max_rows`` continues
+    from the first unread row in the next collection. Its passes stay withheld,
+    marked with the scope, until the mapping has been read to the end.
     """
     if isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 1:
         raise ValueError("max_rows must be a positive integer")
     events: list[dict[str, Any]] = []
+    tracked = _PROGRESS.get() if _PREVIEW_SINK.get() is None else None
     for spec in specs:
-        rows = fetch(spec, since if spec.incremental else None, max_rows + 1)
+        progress = tracked if spec.incremental else None
+        cursor = progress.cursors.get(spec.name) if progress else None
+        start = cursor.position if cursor else since if spec.incremental else None
+        lookback = timedelta(minutes=spec.lookback_minutes)
+        if cursor and cursor.catching_up:
+            spec = replace(spec, lookback_minutes=0)
+        rows = fetch(spec, start, max_rows + 1)
         result = map_rows(
             spec,
             rows[:max_rows],
-            since=since,
+            since=start,
             collected_at=collected_at,
             tenant_id=tenant_id,
             default_source=default_source,
@@ -1177,16 +1256,41 @@ def collect_mapped_evidence(
                 f"mapping {spec.name!r}: none of {len(result.errors)} fetched rows could be mapped "
                 f"(first error: {result.errors[0]['error']}); run 'grc-lake lake map --dry-run'"
             )
-        if result.errors or truncated:
+        resume = None
+        unmapped = len(result.errors) + (cursor.unmapped if cursor else 0)
+        if progress and truncated:
+            unread = max_rows if result.stopped_at is None else result.stopped_at
+            resume = _resume_point(spec, rows, unread, lower_bound(spec, start))
+            if resume and start is None and not result.errors:
+                unmapped = _undated_rows(spec, fetch)
+        if progress:
+            _record_progress(
+                progress,
+                spec,
+                result,
+                cursor,
+                start=start,
+                resume=resume,
+                unmapped=unmapped,
+                truncated=truncated,
+                late_after=(collected_at or datetime.now(UTC)) - lookback,
+            )
+        if unmapped or truncated:
             if result.errors:
                 logger.warning("mapping %r skipped %d unmappable row(s)", spec.name, len(result.errors))
             for event in result.events:
                 event["attributes"]["mapping_partial"] = True
+                if progress and (resume or (cursor and cursor.catching_up)):
+                    event["attributes"]["mapping_catching_up"] = progress.scope_id
                 if event["status"] == "pass":
                     event["attributes"]["mapping_original_status"] = "pass"
                     event["status"] = "not_evaluated"
-            if result.errors:
-                events.append(_mapping_gap(spec, result, tenant_id=tenant_id, source=default_source, now=collected_at))
+            if unmapped:
+                events.append(
+                    _mapping_gap(
+                        spec, result, tenant_id=tenant_id, source=default_source, now=collected_at, unmapped=unmapped
+                    )
+                )
             if truncated:
                 events.append(
                     _mapping_gap(
@@ -1195,11 +1299,50 @@ def collect_mapped_evidence(
                         tenant_id=tenant_id,
                         source=default_source,
                         now=collected_at,
+                        unmapped=unmapped,
                         row_limit=max_rows,
+                        resume=resume,
                     )
                 )
         events.extend(result.events)
     return events
+
+
+def _record_progress(
+    progress: MappingProgress,
+    spec: MappingSpec,
+    result: MapResult,
+    cursor: MappingCursor | None,
+    *,
+    start: str | None,
+    resume: str | None,
+    unmapped: int,
+    truncated: bool,
+    late_after: datetime,
+) -> None:
+    active = cursor if cursor and cursor.catching_up else None
+    replay_from = active.replay_from if active else None
+    if resume:
+        if replay_from is None and parse_event_time(resume) > late_after:
+            replay_from = resume
+        progress.cursors[spec.name] = MappingCursor(
+            resume, True, unmapped, replay_from, active.began_at if active else start
+        )
+        return
+    if truncated:
+        return  # hold the position so the same window is read again
+    if unmapped:
+        # A repaired row can sit on any page, so read all of them again.
+        if active:
+            progress.cursors[spec.name] = MappingCursor(active.began_at)
+        return
+    progress.completed.add(spec.name)
+    reached = [event["event_time"] for event in result.events]
+    position = max([*reached, *([start] if start else [])], key=parse_event_time, default=None)
+    if position is not None:
+        if replay_from is not None:
+            position = min(position, replay_from, key=parse_event_time)
+        progress.cursors[spec.name] = MappingCursor(position)
 
 
 def _mapping_gap(
@@ -1209,12 +1352,17 @@ def _mapping_gap(
     tenant_id: str,
     source: str,
     now: datetime | None,
+    unmapped: int,
     row_limit: int | None = None,
+    resume: str | None = None,
 ) -> dict[str, Any]:
     reason = "row_limit_exceeded" if row_limit is not None else "unmappable_rows"
     message = (
-        "The mapped read exceeded its row limit. Increase max_rows_per_sync within the evaluation budget "
-        "or partition the mapping into explicit bounded scopes, then replay. The watermark is held."
+        f"The table has more rows than one sync reads. The next sync continues at {resume}; passes are withheld "
+        "until the whole table has been read."
+        if resume is not None
+        else "The mapped read exceeded its row limit and cannot continue from where it stopped. Increase "
+        "max_rows_per_sync within the evaluation budget or partition the mapping into explicit bounded scopes."
         if row_limit is not None
         else "Some rows could not be mapped; inspect the mapping dry-run and replay the affected window."
     )
@@ -1250,7 +1398,7 @@ def _mapping_gap(
         "attributes": {
             **gap.attributes(),
             "mapping": spec.name,
-            "unmapped_rows": len(result.errors),
+            "unmapped_rows": unmapped,
             **({"row_limit": row_limit} if row_limit is not None else {}),
         },
     }
@@ -1292,6 +1440,29 @@ def read_fixture_table(fixture_dir: str | Path, table: str) -> list[dict[str, An
             lines = jsonl_path.read_text(encoding="utf-8").splitlines()
             return [row for row in (json.loads(line) for line in lines if line.strip()) if isinstance(row, dict)]
     return []
+
+
+def read_fixture_rows(
+    fixture_dir: str | Path, spec: MappingSpec, *, since: str | None, limit: int
+) -> list[dict[str, Any]]:
+    """Fixture rows bounded like a database read: oldest first, from the watermark, up to ``limit``."""
+    rows = read_fixture_table(fixture_dir, spec.source_table)
+    if not spec.incremental:
+        return rows
+    bound = lower_bound(spec, since)
+    undated: list[dict[str, Any]] = []
+    dated: list[tuple[datetime, dict[str, Any]]] = []
+    for row in rows:
+        try:
+            moment = _observed_time(spec, _lower_keys(row))
+        except _RowError:
+            if bound is None:
+                undated.append(row)
+            continue
+        if bound is None or moment >= bound:
+            dated.append((moment, row))
+    dated.sort(key=lambda item: item[0])
+    return [*undated, *(row for _moment, row in dated)][:limit]
 
 
 def json_safe_row(row: dict[str, Any]) -> dict[str, Any]:

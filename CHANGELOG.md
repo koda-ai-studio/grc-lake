@@ -5,6 +5,7 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Read lake and database tables larger than `max_rows_per_sync` to the end over several syncs. Each sync used to read the same oldest rows again, so a large table never finished and its passes stayed withheld. Passes are still withheld until the whole table has been read. Each mapping now keeps its own position, so a slower table is no longer skipped when another table on the same connector is ahead. Full re-read mappings still need a limit that fits the table
 - Stop showing a control or control test as passing once its evidence has expired, without waiting for the next pipeline run. The API, console, graphs, audit readiness counts, evaluation accuracy, workflow control checks, agent evidence gaps, `assessment tests` and live OSCAL export now re-evaluate control results when evidence changes status, as framework results already do.
 - Make **Test connection** contact BigQuery, Databricks and Iceberg or Parquet sources. It used to check only the settings and report success. It now checks every mapped table and names those it cannot read; BigQuery uses a dry run that is not billed
 - Read Iceberg and Parquet tables in small groups of files, keeping only the rows within the row limit, instead of loading every matching row into memory first
