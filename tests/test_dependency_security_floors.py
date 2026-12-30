@@ -31,6 +31,24 @@ def test_snowflake_connector_excludes_write_pandas_identifier_injection() -> Non
         assert not requirement.specifier.contains("4.7.1")
 
 
+def test_pyarrow_excludes_the_vulnerable_brotli_decoder() -> None:
+    """Lake files are untrusted input; releases before 26.0.1 bundle a decoder with CVE-2026-111497."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    locked = [p["version"] for p in lock["package"] if p["name"] == "pyarrow"]
+    assert locked
+    assert all(Version(version) >= Version("26.0.1") for version in locked)
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    declared = [
+        requirement
+        for group in project["optional-dependencies"].values()
+        for requirement in map(Requirement, group)
+        if requirement.name == "pyarrow"
+    ]
+    assert declared
+    assert not any(requirement.specifier.contains("26.0.0") for requirement in declared)
+
+
 def test_console_selector_parser_excludes_quadratic_parsing() -> None:
     lock = json.loads((ROOT / "app/web/package-lock.json").read_text(encoding="utf-8"))
     versions = {

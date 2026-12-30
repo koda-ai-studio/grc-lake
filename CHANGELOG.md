@@ -5,6 +5,7 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Security: require pyarrow 26.0.1 for the `parquet` and `iceberg` extras. Older releases bundle a Brotli decoder with CVE-2026-111497, a critical memory error that a crafted file could trigger, and GRC Lake reads Parquet files from your lake
 - Stop a snapshot taken after evidence expired from freezing and exporting the older pass. The snapshot listed the control as stale, but its control results and OSCAL export still showed the pass from the last run. Both now use the result at the time of the snapshot, and exporting a snapshot written by an earlier version is corrected too
 - Read Iceberg and Parquet tables whose time column holds text or dates to the end. A time such as `2026-12-01 03:00` was compared as text, so rows could be skipped and the table still counted as fully read
 - Read ClickHouse and Snowflake times without a zone in the zone the server uses. On a server not set to UTC, rows could be skipped or read again forever. Tested with stand-ins, not a live account
