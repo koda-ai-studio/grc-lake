@@ -754,7 +754,7 @@
       "data_shape": "event_log",
       "vendor": "Apache Iceberg / Parquet",
       "description": "Read-only, incremental reads of Iceberg tables (AWS Glue or Iceberg REST catalogs) and Parquet datasets through lake mappings; defaults to the OCSF presets for Amazon Security Lake.",
-      "setup_hint": "Read-only IAM role (or Security Lake subscriber with data access) for Glue + S3, or a short-lived REST catalog bearer token reference."
+      "setup_hint": "Read-only IAM role (or Security Lake subscriber with data access) for Glue + S3, or an OAuth client (or short-lived bearer token) reference for a REST catalog such as Polaris."
     },
     {
       "connector_id": "bigquery-evidence-lake",

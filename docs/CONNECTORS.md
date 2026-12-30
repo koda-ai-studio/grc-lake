@@ -1605,8 +1605,8 @@ training completion or satisfy the control.
 The Snowflake, Databricks, and ClickHouse readers can read existing tables
 through a lake mapping (`options.mapping` / `options.mappings`) instead of the
 GRC Lake views. `iceberg-parquet-lake` reads Iceberg tables through AWS Glue
-(including Amazon Security Lake, with OCSF presets by default) or an Iceberg REST
-catalog, and Parquet on S3 or an allowed local root. `bigquery-evidence-lake` reads
+(including Amazon Security Lake, with OCSF presets by default) or an
+[Iceberg REST catalog such as Apache Polaris](ICEBERG_REST.md#read-tables-from-a-rest-catalog), and Parquet on S3 or an allowed local root. `bigquery-evidence-lake` reads
 BigQuery tables with Application Default Credentials. `postgres-evidence-db` reads
 PostgreSQL tables and views with a read-only role over verified TLS. The spec, the OCSF presets,
 `lake map --dry-run`, and per-backend least-privilege setup are in

@@ -163,7 +163,25 @@ export const CONNECTOR_CREDENTIAL_FIELDS: Record<string, ConnectorFieldDef[]> =
         name: "credential_ref",
         label: "Bearer token env var",
         placeholder: "GRC_LAKE_ICEBERG_TOKEN",
-        hint: "REST catalogs only; a short-lived token supplied by your secret broker.",
+        hint: "REST catalogs only; a short-lived token supplied by your secret broker. Leave empty when using a client ID.",
+      },
+      {
+        name: "client_id",
+        label: "REST client ID",
+        placeholder: "grc-lake-reader",
+        hint: "REST catalogs such as Polaris; with the client secret, every sync requests its own token.",
+      },
+      {
+        name: "client_secret_ref",
+        label: "REST client secret env var",
+        placeholder: "POLARIS_CLIENT_SECRET",
+        hint: "Environment variable name holding the client secret.",
+      },
+      {
+        name: "scope",
+        label: "REST token scope (optional)",
+        placeholder: "PRINCIPAL_ROLE:ALL",
+        hint: "Defaults to PRINCIPAL_ROLE:ALL, which Polaris uses for all roles granted to the client.",
       },
       {
         name: "path",

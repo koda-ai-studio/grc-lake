@@ -259,10 +259,23 @@ def build_reader(
         token_env = explicit_ref or DEFAULT_REST_TOKEN_ENV
         if not uri or not warehouse:
             raise ValueError("iceberg-parquet-lake REST catalogs need uri and warehouse")
+        client = {
+            field: str(credentials.get(field) or "").strip() for field in ("client_id", "client_secret_ref", "scope")
+        }
+        uses_client = bool(client["client_id"] or client["client_secret_ref"])
+        if uses_client:
+            if explicit_ref:
+                raise ValueError("set either credential_ref or client_id with client_secret_ref, not both")
+            missing = [field for field in ("client_id", "client_secret_ref") if not client[field]]
+            if missing:
+                raise ValueError(f"iceberg-parquet-lake client credentials also need {missing[0]}")
+            token_env = client["client_secret_ref"]
+            if not _ENV_NAME.fullmatch(token_env):
+                raise ValueError("client_secret_ref must name an environment variable holding the client secret")
         if not _ENV_NAME.fullmatch(token_env):
             raise ValueError("credential_ref must name an environment variable holding the catalog bearer token")
-        denial = secret_ref_denial(token_env, env=env, field="credential_ref")
-        if denial and explicit_ref:
+        denial = secret_ref_denial(token_env, env=env, field="client_secret_ref" if uses_client else "credential_ref")
+        if denial and (explicit_ref or uses_client):
             raise SecretRefPolicyError(denial)
         if denial:
             raise ConnectorConfigError(
@@ -274,7 +287,8 @@ def build_reader(
         from security_lakehouse.iceberg_export import IcebergPublicationError, rest_catalog
 
         try:
-            catalog = rest_catalog(uri, warehouse=warehouse, token_env=token_env, pin_public=True)
+            access: dict[str, Any] = dict(client) if uses_client else {"token_env": token_env}
+            catalog = rest_catalog(uri, warehouse=warehouse, pin_public=True, **access)
         except IcebergPublicationError as exc:
             raise ValueError(f"Iceberg REST catalog: {exc}") from None
         return IcebergCatalogReader(catalog, initial_window_days=window)
