@@ -151,6 +151,10 @@ def _posture_assets(lake: Path) -> tuple[list[dict[str, Any]], int, AssetNames]:
     return top, count, names
 
 
+# Normalized events, control posture and control tests of one generation.
+_PostureRows = tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]
+
+
 class _PostureWindow:
     """Posture for one input version over an interval with no freshness status change."""
 
@@ -193,12 +197,15 @@ class _PostureWindow:
         evaluated_at: datetime,
         *,
         inline_violation_cap: int | None = INLINE_VIOLATION_CAP,
+        rows: _PostureRows | None = None,
     ) -> _PostureWindow:
         default_slo_minutes = freshness_days * 24 * 60
         connectors = load_connector_catalog()
-        events = read_jsonl(lake / "silver" / "normalized_events.jsonl", missing_ok=True)
-        controls = read_jsonl(lake / "gold" / "control_posture.jsonl", missing_ok=True)
-        control_tests = read_jsonl(lake / "gold" / "control_tests.jsonl", missing_ok=True)
+        events, controls, control_tests = rows or (
+            read_jsonl(lake / "silver" / "normalized_events.jsonl", missing_ok=True),
+            read_jsonl(lake / "gold" / "control_posture.jsonl", missing_ok=True),
+            read_jsonl(lake / "gold" / "control_tests.jsonl", missing_ok=True),
+        )
         assets, asset_count, asset_names = _posture_assets(lake)
         violations, violation_summary = build_violations(events, max_violations=max_violations, asset_names=asset_names)
         pairs = freshness_records_with_sources(
@@ -389,18 +396,33 @@ def _assess_posture(
     return assessment
 
 
-def write_current_posture(lake_dir: str | Path, *, freshness_days: int = 7, max_violations: int | None = None) -> Path:
-    """Write current posture into the gold zone."""
+def write_current_posture(
+    lake_dir: str | Path,
+    *,
+    freshness_days: int = 7,
+    max_violations: int | None = None,
+    rows: _PostureRows | None = None,
+) -> Path:
+    """Write current posture into the gold zone.
+
+    A pipeline run passes the ``rows`` it just wrote, so a large lake is not
+    loaded into memory a second time.
+    """
     lake = Path(lake_dir)
     output = lake / "gold" / "current_posture.json"
     cap = max_violations
     if cap is None:
         from security_lakehouse.io import count_jsonl
 
-        silver_count = count_jsonl(lake / "silver" / "normalized_events.jsonl", missing_ok=True, base_dir=lake)
+        silver_count = (
+            len(rows[0])
+            if rows
+            else count_jsonl(lake / "silver" / "normalized_events.jsonl", missing_ok=True, base_dir=lake)
+        )
         if silver_count > 100_000:
             cap = 10_000
-    write_json(output, build_current_posture(lake, freshness_days=freshness_days, now=_utcnow(), max_violations=cap))
+    now = _utcnow()
+    write_json(output, _PostureWindow.build(lake, freshness_days, cap, now, rows=rows).render(now))
     return output
 
 

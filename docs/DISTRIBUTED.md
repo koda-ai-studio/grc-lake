@@ -199,7 +199,7 @@ your provider and tenant data before selecting production limits.
 - Evaluation still materializes rows in memory. More tenant shards increase
   concurrency across tenants; they do not make one evaluation distributed or
   bounded in memory. Worker concurrency is 1–16; isolated jobs have deadlines.
-- Server-mode `run_lake_eval` retains the 100,000-row routing guard and excludes
+- Server-mode `run_lake_eval` refuses 100,000 rows or more unless the operator raises `GRC_LAKE_EVALUATION_EVENTS`, and excludes
   process-wide warehouse sink credentials. More replicas do not bypass that
   policy; tenant-scoped export destinations remain unimplemented. See
   [evaluation routing](AUDIT_SCALE.md#evaluation-routing-at-100k-events).
