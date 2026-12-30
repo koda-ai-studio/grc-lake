@@ -149,7 +149,8 @@ class SnowflakeClient:
     def fetch_mapping_rows(self, spec: MappingSpec, *, since: str | None, limit: int) -> list[dict[str, Any]]:
         """Read a customer table through a mapping spec; values are bound client-side by the driver."""
         query = compile_select(spec, "snowflake", since=since, limit=limit)
-        with self._connector.connect(**self.query_params) as conn:
+        # Snowflake compares TIMESTAMP_NTZ columns in the session zone; the mapping reads them as UTC.
+        with self._connector.connect(**self.query_params, session_parameters={"TIMEZONE": "UTC"}) as conn:
             cursor = conn.cursor()
             try:
                 cursor.execute(query.sql, query.params)

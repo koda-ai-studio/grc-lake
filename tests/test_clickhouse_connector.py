@@ -362,3 +362,37 @@ def test_clickhouse_fixture_discovery_lists_tables() -> None:
     scope = ClickHouseFixtureClient(FIXTURE_DIR).discover_scope()
     assert scope["ok"] is True
     assert any(item["name"] == "normalized_events" for item in scope["selectors"])
+
+
+@pytest.mark.parametrize(
+    ("column_type", "server_zone", "converted"),
+    [
+        ("DateTime", "Asia/Tokyo", True),
+        ("Nullable(DateTime64(3))", "America/Los_Angeles", True),
+        ("DateTime64(3, 'Asia/Tokyo')", "UTC", True),
+        ("DateTime('UTC')", "Asia/Tokyo", False),
+        ("DateTime", "Etc/UTC", False),
+        ("String", "Asia/Tokyo", False),
+    ],
+)
+def test_mapped_times_are_requested_in_utc(
+    monkeypatch: pytest.MonkeyPatch, column_type: str, server_zone: str, converted: bool
+) -> None:
+    from security_lakehouse.lake_mapping import resolve_mapping_ref
+
+    queries: list[str] = []
+
+    def answer(_self: Any, query: str, *, params: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        if "toTypeName" in query:
+            return [{"column_type": column_type, "server_zone": server_zone}]
+        assert params and "param_" not in query
+        queries.append(query)
+        return []
+
+    monkeypatch.setattr(ClickHouseClient, "_query_json_each_row", answer)
+    client = ClickHouseClient("https://clickhouse.example.com", user="reader", database="security")
+    spec = resolve_mapping_ref({"preset": "ocsf/authentication", "source": {"table": "events"}})
+    assert client.fetch_mapping_rows(spec, since="2026-06-01T00:00:00Z", limit=5) == []
+    [query] = queries
+    assert query.count("FORMAT JSONEachRow") == 1 and query.endswith("FORMAT JSONEachRow")
+    assert query.startswith("SELECT * REPLACE (toTimeZone(time_dt, 'UTC') AS time_dt) FROM (SELECT ") is converted

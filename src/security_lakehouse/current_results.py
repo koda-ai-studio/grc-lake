@@ -5,8 +5,8 @@ records for the moment it ran. Evidence keeps ageing afterwards, so a live read
 checks when the evidence last changed freshness status. Until the first change
 after the run, the sealed result is still right and is served as stored. After
 it, the same evaluators run over the sealed evidence, safeguards and controls at
-that change, once per change. Sealed files are never rewritten, and readers of a
-snapshot or a frozen export ask for the sealed result instead.
+that change, once per change. Sealed files are never rewritten. A framework report
+asks for the sealed result, and a snapshot for the result at its own time.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ __all__ = [
     "freshness_refresher",
     "iter_current_control_tests",
     "reevaluation_time",
+    "results_at",
 ]
 
 _FRESHNESS = "gold/evidence_freshness.jsonl"
@@ -161,6 +162,20 @@ def iter_current_control_tests(lake: Path) -> Iterable[JsonObject]:
     """
     current = _current_controls(lake)
     return iter_jsonl(lake / _TESTS, missing_ok=True, base_dir=lake) if current is None else current.tests
+
+
+def results_at(lake: Path, moment: datetime) -> tuple[list[JsonObject], JsonObject] | None:
+    """Control posture and framework assessment of a sealed lake at ``moment``.
+
+    ``None`` when no evidence had changed freshness status by then, so the
+    sealed results hold.
+    """
+    changes = _changes_after_evaluation(lake)
+    passed = bisect_right(changes, moment)
+    if not passed or not all(pinned_path(lake / part).is_file() for part in (_POSTURE, _TESTS, _ASSESSMENT)):
+        return None
+    change = changes[passed - 1]
+    return _evaluate_controls(lake, change).posture, _evaluate(lake, change)
 
 
 def _current_controls(lake: Path) -> _Controls | None:

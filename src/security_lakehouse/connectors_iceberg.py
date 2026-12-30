@@ -44,6 +44,7 @@ from security_lakehouse.lake_mapping import (
     DEFAULT_MAX_ROWS,
     MappingError,
     MappingSpec,
+    coerce_time,
     collect_mapped_evidence,
     json_safe_row,
     lower_bound,
@@ -124,7 +125,13 @@ class IcebergCatalogReader(_WindowMixin):
             NotNull,
             Reference,
         )
-        from pyiceberg.types import TimestampNanoType, TimestampType
+        from pyiceberg.types import (
+            StringType,
+            TimestampNanoType,
+            TimestampType,
+            TimestamptzNanoType,
+            TimestamptzType,
+        )
 
         table = self.catalog.load_table(_table_identifier(spec.source_table))
         names = {field.name.lower(): field.name for field in table.schema().fields}
@@ -149,13 +156,22 @@ class IcebergCatalogReader(_WindowMixin):
                 clause = NotNull(term=Reference(column))
             expression = And(expression, clause)
         bound = lower_bound(spec, self._effective_since(spec, since))
-        if bound is not None:
+        observed_type = table.schema().find_type(observed)
+        comparable = (
+            isinstance(observed_type, TimestampType | TimestampNanoType | TimestamptzType | TimestamptzNanoType)
+            if spec.observed_format == "timestamp"
+            else not isinstance(observed_type, StringType)
+        )
+        if bound is not None and comparable:
             value = _typed_bound(spec, bound)
-            if isinstance(table.schema().find_type(observed), TimestampType | TimestampNanoType):
+            if isinstance(observed_type, TimestampType | TimestampNanoType):
                 value = bound.astimezone(UTC).replace(tzinfo=None).isoformat()
             expression = And(expression, GreaterThanOrEqual(term=Reference(observed), value=value))
         scan = table.scan(row_filter=expression, selected_fields=selected)
-        return _oldest_rows(_scan_batches(scan), observed, limit)
+        batches = _scan_batches(scan)
+        if comparable:
+            return _oldest_rows(batches, observed, limit)
+        return _oldest_rows(_with_times(batches, observed, spec, bound), _TIME_KEY, limit)
 
 
 class ParquetDatasetReader(_WindowMixin):
@@ -204,7 +220,10 @@ class ParquetDatasetReader(_WindowMixin):
             clause = _arrow_bound(ds.field(observed), schema.field(observed).type, spec, bound)
             if clause is not None:
                 expression = clause if expression is None else expression & clause
-        return _oldest_rows(dataset.to_batches(columns=selected, filter=expression), observed, limit)
+        batches = dataset.to_batches(columns=selected, filter=expression)
+        if _arrow_comparable(schema.field(observed).type, spec):
+            return _oldest_rows(batches, observed, limit)
+        return _oldest_rows(_with_times(batches, observed, spec, bound), _TIME_KEY, limit)
 
     def _s3(self) -> Any:
         from pyarrow import fs
@@ -474,7 +493,50 @@ def _arrow_bound(field: Any, arrow_type: Any, spec: MappingSpec, bound: datetime
         return field >= pa.scalar(value, type=arrow_type)
     if pt.is_integer(arrow_type) and spec.observed_format in {"epoch_ms", "epoch_s"}:
         return field >= _typed_bound(spec, bound)
-    return None  # string or other encodings: bound applied in Python by map_rows
+    return None  # string or other encodings: bound applied by _with_times
+
+
+def _arrow_comparable(arrow_type: Any, spec: MappingSpec) -> bool:
+    """Whether storage order is time order and ``_arrow_bound`` applies."""
+    import pyarrow.types as pt
+
+    if spec.observed_format == "timestamp":
+        return bool(pt.is_timestamp(arrow_type))
+    return bool(pt.is_integer(arrow_type))
+
+
+_TIME_KEY = "__grc_lake_time"
+
+
+def _with_times(batches: Iterable[Any], observed: str, spec: MappingSpec, bound: datetime | None) -> Iterator[Any]:
+    """Add the parsed time of each row, for columns whose own order or type is not a time.
+
+    ``2026-12-01 03:00`` sorts before ``2026-12-01T00:00`` as text, so a text
+    comparison would skip rows. A value that cannot be parsed is kept, last in
+    order, for the mapping to report.
+    """
+    import pyarrow as pa
+
+    def moment(value: Any) -> datetime | None:
+        try:
+            return coerce_time(value, spec.observed_format)
+        except (TypeError, ValueError, OverflowError, OSError):
+            return None
+
+    for batch in batches:
+        values = batch.column(observed).to_pylist()
+        times = [moment(value) for value in values]
+        rows = pa.Table.from_batches([batch]).append_column(_TIME_KEY, pa.array(times, pa.timestamp("us", tz="UTC")))
+        if bound is not None:
+            rows = rows.filter(
+                pa.array(
+                    [
+                        time >= bound if time is not None else value is not None
+                        for time, value in zip(times, values, strict=True)
+                    ]
+                )
+            )
+        yield rows
 
 
 def _scan_batches(scan: Any) -> Iterator[Any]:
@@ -509,13 +571,17 @@ def _oldest_rows(batches: Iterable[Any], observed: str, limit: int) -> list[dict
     for batch in batches:
         if not batch.num_rows:
             continue
-        pending.append(pa.Table.from_batches([batch]))
+        pending.append(batch if isinstance(batch, pa.Table) else pa.Table.from_batches([batch]))
         pending_rows += batch.num_rows
         if pending_rows >= limit:
             kept, pending, pending_rows = merge(), [], 0
     if pending:
         kept = merge()
-    return [] if kept is None else [json_safe_row(row) for row in kept.to_pylist()]
+    if kept is None:
+        return []
+    if _TIME_KEY in kept.column_names:
+        kept = kept.drop_columns([_TIME_KEY])
+    return [json_safe_row(row) for row in kept.to_pylist()]
 
 
 def _parse_location(uri: str, env: Any) -> tuple[str, str]:

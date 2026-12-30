@@ -25,6 +25,7 @@ from typing import Any
 from security_lakehouse import strict_json
 from security_lakehouse.asset_names import AssetNames, asset_name_for, names_from_assets
 from security_lakehouse.connectors import DEFAULT_CONNECTOR_CATALOG, load_connector_catalog
+from security_lakehouse.current_results import current_control_posture
 from security_lakehouse.event_status import FAIL_STATUSES
 from security_lakehouse.evidence_freshness import (
     STALE_STATUSES,
@@ -615,7 +616,7 @@ def write_assessment_snapshot(
         assessment["snapshot_reason"] = reason
         # Legacy lakes have no retained generation to resolve later. Freeze
         # their detail too; the content hash below covers these rows.
-        assessment["control_posture"] = read_jsonl(lake / "gold" / "control_posture.jsonl", missing_ok=True)
+        assessment["control_posture"] = current_control_posture(lake)
         # Pin the catalog bundle (framework + control versions in force) so this
         # audit reproduces against the exact controls it was evaluated with. The
         # bundle is covered by assessment_hash below, so it is tamper-evident too.

@@ -169,6 +169,46 @@ def test_an_unreadable_row_holds_every_pass_until_it_is_repaired(tmp_path: Path,
     assert lake.evidence() == {f"event-{i}": "pass" for i in range(8)}
 
 
+def test_a_page_of_unreadable_rows_does_not_stop_the_other_tables(tmp_path: Path) -> None:
+    lake = Lake(tmp_path, tables=("events", "small"))
+    rows = [_row(i) for i in range(7)]
+    rows[6]["user"] = {}
+    lake.write(rows)
+    lake.write([_row(100)], "small")
+    for _ in range(4):
+        lake.sync()
+    lake.write([_row(100), _row(101, minutes=1100, mfa=False)], "small")
+    for _ in range(3):
+        assert lake.sync().run["metadata"]["partial"] is True
+    assert lake.evidence()["event-101"] == "open"
+    assert "unmappable_rows" in lake.gaps()
+    assert "pass" not in {status for uid, status in lake.evidence().items() if not uid.startswith("event-10")}
+
+
+def test_a_table_that_starts_empty_is_read_from_its_beginning(tmp_path: Path) -> None:
+    lake = Lake(tmp_path, limit=50, tables=("events", "slow"))
+    lake.write([_row(0), _row(1, minutes=600)])
+    lake.write([], "slow")
+    lake.sync()
+    lake.write([_row(100, minutes=60, mfa=False)], "slow")
+    lake.sync()
+    assert lake.evidence()["event-100"] == "open"
+
+
+@pytest.mark.parametrize("limit", [2, 50])
+def test_a_row_dated_in_the_future_does_not_stop_collection(tmp_path: Path, limit: int) -> None:
+    lake = Lake(tmp_path, limit=limit)
+    rows = [_row(0), _row(1), _row(2), {**_row(3), "time_dt": "2099-01-01T00:00:00Z"}]
+    lake.write(rows)
+    for _ in range(4):
+        lake.sync()
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    lake.write([*rows, {**_row(4, mfa=False), "time_dt": now}])
+    for _ in range(4):
+        lake.sync()
+    assert lake.evidence()["event-4"] == "open"
+
+
 def test_a_row_without_a_time_is_reported_while_catching_up(tmp_path: Path) -> None:
     """Databases that sort empty times last would otherwise never return the row."""
     from security_lakehouse.lake_mapping import MappingProgress, collect_mapped_evidence, resolve_mapping_ref, track

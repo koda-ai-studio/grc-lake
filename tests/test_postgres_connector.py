@@ -130,6 +130,7 @@ def test_a_host_without_a_ca_bundle_needs_an_explicit_ca(monkeypatch: pytest.Mon
         ({"credential_ref": "NOT_SET"}, "credential_ref"),
         ({"sslmode": "require"}, "sslmode"),
         ({"sslmode": "disable"}, "loopback"),
+        ({"sslmode": "disable", "host": "::1%x,127.0.0.1"}, "host"),
     ],
 )
 def test_unsafe_or_incomplete_connection_settings_are_refused(change: dict[str, str], message: str) -> None:

@@ -107,7 +107,9 @@ and `export_result` distinguish assessment publication from export success.
 Server-mode evaluation deliberately excludes process-wide sink credentials, so a
 sink environment variable or more distributed workers do not lift the limit there.
 Raise `GRC_LAKE_EVALUATION_EVENTS` instead, on every process that evaluates. The
-sink does not reduce memory: evaluation always runs in Python on one worker. Direct pipeline/benchmark commands are a
+sink does not reduce memory: evaluation always runs in Python on one worker. Size
+the API process for the same lake: when evidence changes freshness status after a
+run, the next live read evaluates the stored evidence again in that process. Direct pipeline/benchmark commands are a
 separate entry point; their ability to run a dataset is not proof that the server
 will accept it or that memory limits are safe.
 
