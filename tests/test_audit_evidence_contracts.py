@@ -8,7 +8,7 @@ import pytest
 
 from security_lakehouse import connectors_clickhouse, connectors_jira, mapping_review
 from security_lakehouse.assessment import _framework_scores
-from security_lakehouse.connectors_okta import _mfa_event, _safe_factors
+from security_lakehouse.connectors_okta import _mfa_event, collect_okta_evidence
 from security_lakehouse.connectors_runtime import _raw_from_event
 from security_lakehouse.controls import expand_controls
 from security_lakehouse.oscal import build_assessment_results
@@ -68,10 +68,20 @@ def test_clickhouse_page_limit_does_not_return_partial_success(monkeypatch):
 
 def test_factor_authorization_error_is_unknown_not_no_mfa():
     class Denied:
+        org_url = "https://example.test"
+
+        def users(self):
+            return [{"id": "u", "status": "ACTIVE"}]
+
+        def policies(self):
+            return []
+
         def factors(self, user_id):
             raise urllib.error.HTTPError("https://example.test", 403, "denied", {}, None)
 
-    assert _safe_factors(Denied(), "u") is None
+    [mfa] = [row for row in collect_okta_evidence(Denied()) if row["event_type"] == "okta.identity.mfa_enrollment"]
+    assert mfa["status"] == "not_evaluated"
+    assert mfa["attributes"]["mfa_enrolled"] is None
 
 
 def test_security_question_alone_does_not_establish_mfa():
