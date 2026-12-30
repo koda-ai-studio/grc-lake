@@ -356,6 +356,9 @@ def _iceberg_missing_config(credentials: dict[str, Any], options: dict[str, Any]
         return [] if _has_value(credentials, "region") else ["region"]
     if catalog_type == "rest":
         missing = [field for field in ("uri", "warehouse") if not _has_value(credentials, field)]
+        client = [field for field in ("client_id", "client_secret_ref") if not _has_value(credentials, field)]
+        if len(client) == 1:
+            missing += client
     elif catalog_type == "parquet":
         has_paths = isinstance(options.get("parquet_paths"), dict) and bool(options.get("parquet_paths"))
         missing = [] if _has_value(credentials, "path") or has_paths else ["path"]
