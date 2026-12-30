@@ -13,7 +13,7 @@ import logging
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -182,12 +182,21 @@ from security_lakehouse.delegation import azure_credential, gcp_credentials, ser
 from security_lakehouse.event_identity import source_event_key
 from security_lakehouse.execution_mode import in_server_mode, server_execution, server_tenant_id
 from security_lakehouse.http_response import response_budget
-from security_lakehouse.ingestion.watermark import collection_scope, read_watermark, write_watermark
+from security_lakehouse.ingestion.watermark import (
+    collection_scope,
+    read_mapping_cursors,
+    read_watermark,
+    write_mapping_cursor,
+    write_watermark,
+)
 from security_lakehouse.io import read_jsonl, write_jsonl
 from security_lakehouse.lake_mapping import (
     DEFAULT_MAX_ROWS,
+    MappingCursor,
+    MappingProgress,
     collect_mapped_evidence,
     resolve_mappings,
+    track,
     write_mode_for_options,
 )
 from security_lakehouse.lake_scale import resolve_materialize_strategy, write_lake_scale_state
@@ -423,7 +432,11 @@ def run_connector_sync(
             config, repo=effective_repo, fixture_dir=effective_fixture, token_env=effective_token_env
         )
         since = read_watermark(lake, connector_id, scope_id=scope_id) if write_mode == "append" else None
-        with response_budget():
+        progress = None
+        if write_mode == "append":
+            saved = read_mapping_cursors(lake, connector_id, scope_id=scope_id)
+            progress = MappingProgress(scope_id, {name: MappingCursor(**cursor) for name, cursor in saved.items()})
+        with response_budget(), track(progress):
             rows = _collect(
                 connector_id,
                 repo=effective_repo,
@@ -451,7 +464,10 @@ def run_connector_sync(
             if latest_config(lake, connector_id, fresh=True) != config:
                 raise ConnectorConfigError("Connector configuration changed during collection; retry the current scope")
             raw_path = lake / CONNECTOR_RAW_FILE
-            _upsert_raw_events(raw_path, rows, connector_id=connector_id, write_mode=write_mode)
+            _upsert_raw_events(raw_path, rows, connector_id=connector_id, write_mode=write_mode, progress=progress)
+            for name, position in (progress.cursors if progress else {}).items():
+                if asdict(position) != saved.get(name):
+                    write_mapping_cursor(lake, connector_id, name, asdict(position), scope_id=scope_id)
             if any(is_offboarding_input(row) for row in rows):
                 _refresh_offboarding(raw_path, env=dict(runtime_env()))
             if any(is_training_coverage_input(row) for row in rows):
@@ -2096,12 +2112,53 @@ def _dedupe_latest(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(latest.values())
 
 
+def _release_pass(row: dict[str, Any]) -> None:
+    attributes = row["attributes"]
+    row["status"] = attributes.pop("mapping_original_status", row["status"])
+    attributes.pop("mapping_partial", None)
+    attributes.pop("mapping_catching_up", None)
+
+
+def _settle_catch_up(
+    existing: list[dict[str, Any]], fresh: list[dict[str, Any]], progress: MappingProgress, *, connector_id: str
+) -> list[dict[str, Any]]:
+    """Release passes withheld while a lake mapping was catching up, once it has been read to the end.
+
+    A row already accepted by an earlier complete read, and unchanged since, is
+    not withheld again when a later read of the same window hits the row limit.
+    """
+    kept: list[dict[str, Any]] = []
+    accepted: dict[tuple[str, str, str], str] = {}
+    for row in existing:
+        attributes = row.get("attributes") or {}
+        if row.get("connector_id") == connector_id and attributes.get("mapping"):
+            if attributes["mapping"] in progress.completed:
+                if attributes.get("collection_gap"):
+                    continue
+                if attributes.get("mapping_catching_up") == progress.scope_id:
+                    _release_pass(row)
+            if row["status"] == "pass":
+                accepted[source_event_key(row)] = str(attributes.get("raw_sha256"))
+        kept.append(row)
+    for row in fresh:
+        attributes = row.get("attributes") or {}
+        if (
+            attributes.get("mapping_catching_up")
+            and not progress.cursors[attributes["mapping"]].unmapped
+            and attributes.get("mapping_original_status") == "pass"
+            and accepted.get(source_event_key(row)) == attributes.get("raw_sha256")
+        ):
+            _release_pass(row)
+    return kept
+
+
 def _upsert_raw_events(
     raw_path: Path,
     rows: list[dict[str, Any]],
     *,
     connector_id: str,
     write_mode: str,
+    progress: MappingProgress | None = None,
 ) -> list[dict[str, Any]]:
     # Stamp ownership so a snapshot replace can scope to this connector's rows
     # without disturbing evidence collected by any other connector.
@@ -2114,6 +2171,8 @@ def _upsert_raw_events(
         fcntl.flock(lock_fd.fileno(), fcntl.LOCK_EX)
         existing = read_jsonl(raw_path) if raw_path.exists() else []
         fresh = _dedupe_latest(rows)
+        if progress is not None:
+            existing = _settle_catch_up(existing, fresh, progress, connector_id=connector_id)
 
         if write_mode == "snapshot":
             # Only this connector owns its snapshot deletions. Preserve newer

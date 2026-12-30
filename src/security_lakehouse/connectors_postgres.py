@@ -40,7 +40,7 @@ from security_lakehouse.lake_mapping import (
     compile_select,
     json_safe_row,
     probe_mappings,
-    read_fixture_table,
+    read_fixture_rows,
     resolve_mappings,
 )
 from security_lakehouse.runtime_environment import runtime_env
@@ -190,8 +190,7 @@ class PostgresFixtureClient:
         self.fixture = Path(fixture_dir)
 
     def fetch_mapping_rows(self, spec: MappingSpec, *, since: str | None, limit: int) -> list[dict[str, Any]]:
-        _ = since, limit  # map_rows applies the same bound; fixtures are small
-        return read_fixture_table(self.fixture, spec.source_table)
+        return read_fixture_rows(self.fixture, spec, since=since, limit=limit)
 
 
 def client_from_config(

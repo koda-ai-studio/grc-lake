@@ -22,11 +22,11 @@ are completed. Mapping mode is experimental; consult [bring your own lake](BRING
 and [connector setup](CONNECTORS.md) before selecting a source.
 
 Mapped readers check for a row beyond the configured per-mapping budget. If one
-exists, collection is partial: sampled passes are withheld, the prior cursor is
-held, and the run exposes a `row_limit_exceeded` gap. Operators must resize or
-explicitly partition the read scope and replay it. This protects assessment
-accuracy when a security lake contains more evidence than a bounded read can
-cover; it does not establish full lake coverage or qualify production scale.
+exists, collection is partial: passes are withheld and the run exposes a
+`row_limit_exceeded` gap. The next sync continues at the first unread row, and
+passes are released once the whole table has been read. A full re-read mapping,
+or more rows at one time than the limit, still needs a larger limit or a split
+mapping. This does not qualify production scale.
 See [bounded reads and recovery](BRING_YOUR_OWN_LAKE.md#incremental-reads-and-write-mode).
 
 ## Where evidence and results live

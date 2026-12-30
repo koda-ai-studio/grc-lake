@@ -15,7 +15,14 @@ from typing import Any
 from security_lakehouse.io import append_jsonl, canonical_sha256, read_jsonl
 from security_lakehouse.models import utc_iso
 
-__all__ = ["WATERMARKS_FILE", "collection_scope", "read_watermark", "write_watermark"]
+__all__ = [
+    "WATERMARKS_FILE",
+    "collection_scope",
+    "read_mapping_cursors",
+    "read_watermark",
+    "write_mapping_cursor",
+    "write_watermark",
+]
 
 WATERMARKS_FILE = ("gold", "watermarks.jsonl")
 
@@ -62,6 +69,31 @@ def write_watermark(lake_dir: str | Path, connector_id: str, cursor: str, *, sco
         {
             "connector_id": connector_id,
             "cursor": cursor,
+            "scope_id": scope_id,
+            "updated_at": utc_iso(datetime.now(UTC)),
+        },
+    )
+
+
+def read_mapping_cursors(lake_dir: str | Path, connector_id: str, *, scope_id: str | None) -> dict[str, dict[str, Any]]:
+    """Latest read position of each lake mapping in this connector scope."""
+    latest: dict[str, dict[str, Any]] = {}
+    for row in read_jsonl(_path(lake_dir), missing_ok=True):
+        if row.get("connector_id") == connector_id and row.get("scope_id") == scope_id and row.get("mapping"):
+            latest[str(row["mapping"])] = dict(row["mapping_cursor"])
+    return latest
+
+
+def write_mapping_cursor(
+    lake_dir: str | Path, connector_id: str, mapping: str, cursor: dict[str, Any], *, scope_id: str | None
+) -> None:
+    """Append a mapping's read position; rows without ``cursor`` never count as the connector watermark."""
+    append_jsonl(
+        _path(lake_dir),
+        {
+            "connector_id": connector_id,
+            "mapping": mapping,
+            "mapping_cursor": cursor,
             "scope_id": scope_id,
             "updated_at": utc_iso(datetime.now(UTC)),
         },

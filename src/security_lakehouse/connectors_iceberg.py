@@ -48,7 +48,7 @@ from security_lakehouse.lake_mapping import (
     json_safe_row,
     lower_bound,
     probe_mappings,
-    read_fixture_table,
+    read_fixture_rows,
     resolve_mapping_ref,
     resolve_mappings,
 )
@@ -228,8 +228,7 @@ class IcebergFixtureClient:
         self.fixture = Path(fixture_dir)
 
     def fetch_mapping_rows(self, spec: MappingSpec, *, since: str | None, limit: int) -> list[dict[str, Any]]:
-        _ = since, limit  # map_rows applies the same bound; fixtures are small
-        return read_fixture_table(self.fixture, spec.source_table)
+        return read_fixture_rows(self.fixture, spec, since=since, limit=limit)
 
 
 # --------------------------------------------------------------------------------

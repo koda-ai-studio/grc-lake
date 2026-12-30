@@ -34,7 +34,7 @@ from security_lakehouse.lake_mapping import (
     collect_mapped_evidence,
     compile_select,
     json_safe_row,
-    read_fixture_table,
+    read_fixture_rows,
     resolve_mappings,
     run_read_checks,
 )
@@ -123,8 +123,7 @@ class BigQueryFixtureClient:
         self.fixture = Path(fixture_dir)
 
     def fetch_mapping_rows(self, spec: MappingSpec, *, since: str | None, limit: int) -> list[dict[str, Any]]:
-        _ = since, limit  # map_rows applies the same bound; fixtures are small
-        return read_fixture_table(self.fixture, spec.source_table)
+        return read_fixture_rows(self.fixture, spec, since=since, limit=limit)
 
 
 def client_from_config(credentials: dict[str, Any], options: dict[str, Any]) -> BigQueryClient:

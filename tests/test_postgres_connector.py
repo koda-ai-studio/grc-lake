@@ -322,3 +322,33 @@ def test_live_statement_timeout_stops_a_long_query(database: Any) -> None:
     _insert(owner, "alice", True)
     with pytest.raises(psycopg.errors.QueryCanceled):
         _read(credentials, _spec("hr.slow"), options={"statement_timeout_seconds": 1})
+
+
+def test_live_table_over_the_limit_is_read_to_the_end(database: Any, tmp_path: Path) -> None:
+    owner, credentials = database
+    for index in range(12):
+        # Three rows share each time, so page boundaries fall inside a tie.
+        _insert(owner, f"user{index:02}", index != 11, minutes_ago=600 - index // 3)
+    owner.execute("UPDATE hr.accounts SET checked_at = checked_at + interval '123.456 milliseconds'")
+    lake = tmp_path / "lake"
+    _enable(lake, credentials, max_rows_per_sync=5)
+    syncs = 0
+    while run_connector_sync(lake, connector_id=CONNECTOR).coverage_gaps:
+        assert "pass" not in _verdicts(lake).values()
+        syncs += 1
+        assert syncs < 10
+    assert syncs >= 2
+    assert _verdicts(lake) == {f"user{i:02}": "fail" if i == 11 else "pass" for i in range(12)}
+
+
+def test_live_undated_row_keeps_a_table_over_the_limit_partial(database: Any, tmp_path: Path) -> None:
+    owner, credentials = database
+    for index in range(4):
+        _insert(owner, f"user{index}", True, minutes_ago=600 - index)
+    _insert(owner, "undated", True)
+    owner.execute("""UPDATE hr.accounts SET checked_at = NULL WHERE "user" = 'undated'""")
+    lake = tmp_path / "lake"
+    _enable(lake, credentials, max_rows_per_sync=2)
+    for _ in range(8):
+        assert run_connector_sync(lake, connector_id=CONNECTOR).coverage_gaps
+        assert "pass" not in _verdicts(lake).values()

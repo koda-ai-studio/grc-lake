@@ -32,7 +32,7 @@ from security_lakehouse.lake_mapping import (
     compile_select,
     json_safe_row,
     probe_mappings,
-    read_fixture_table,
+    read_fixture_rows,
     resolve_mappings,
 )
 from security_lakehouse.models import utc_iso
@@ -193,8 +193,7 @@ class SnowflakeFixtureClient:
         return self._read_list("evidence_bundles.json")
 
     def fetch_mapping_rows(self, spec: MappingSpec, *, since: str | None, limit: int) -> list[dict[str, Any]]:
-        _ = since, limit  # fixtures return the whole table; map_rows applies the same bound
-        return read_fixture_table(self.fixture, spec.source_table)
+        return read_fixture_rows(self.fixture, spec, since=since, limit=limit)
 
     def _read_list(self, name: str) -> list[dict[str, Any]]:
         path = self.fixture / name
