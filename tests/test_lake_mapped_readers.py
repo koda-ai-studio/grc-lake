@@ -192,14 +192,16 @@ def test_clickhouse_live_sends_typed_http_parameters(monkeypatch: pytest.MonkeyP
     def fake_open_public(request: Any, *, timeout: float, label: str) -> _FakeResponse:
         seen.append(request)
         line = {"uuid": "e2", "published": "2026-09-21 10:00:00", "actor": {"id": "00u2"}, "n": "18446744073709551615"}
+        if b"toTypeName" in request.data:
+            line = {"column_type": "DateTime", "server_zone": "UTC"}
         return _FakeResponse((json.dumps(line) + "\n").encode())
 
     monkeypatch.setattr(netguard, "open_public", fake_open_public)
     client = ClickHouseClient("https://ch.example.com:8443", user="reader", database="security")
     rows = client.fetch_mapping_rows(parse_mapping(SPEC), since="2026-09-21T00:00:00Z", limit=10)
-    [request] = seen
-    query = urllib.parse.parse_qs(urllib.parse.urlparse(request.full_url).query)
-    assert query["readonly"] == ["1"]
+    queries = [urllib.parse.parse_qs(urllib.parse.urlparse(request.full_url).query) for request in seen]
+    assert [query["readonly"] for query in queries] == [["1"], ["1"]]
+    request, query = seen[-1], queries[-1]
     assert query["param_p0"] == ["user.session.start"]
     assert query["param_since"] == ["2026-09-21T00:00:00Z"]
     sql = request.data.decode()

@@ -48,13 +48,17 @@ from urllib.parse import quote
 
 from security_lakehouse.assessment import _assessment_hash, load_snapshot
 from security_lakehouse.catalog import load_control_catalog, load_framework_registry
-from security_lakehouse.ccf_requirement_results import ccf_result_fields, load_requirement_results
-from security_lakehouse.current_results import current_control_posture, reevaluation_time
+from security_lakehouse.ccf_requirement_results import (
+    ccf_result_fields,
+    load_requirement_results,
+    requirement_results_from,
+)
+from security_lakehouse.current_results import current_control_posture, reevaluation_time, results_at
 from security_lakehouse.evidence_provenance import contains_synthetic_evidence
 from security_lakehouse.generations import generation_identity, generation_reader, pin_generation, verify_generation
 from security_lakehouse.io import file_sha256, read_json, read_jsonl, resolve_path
 from security_lakehouse.jsontypes import JsonObject
-from security_lakehouse.models import utc_iso
+from security_lakehouse.models import parse_event_time, utc_iso
 from security_lakehouse.safeguards import (
     ATTESTABLE_STATES,
     REVIEW_STATE_LABELS,
@@ -387,7 +391,16 @@ def build_assessment_results(
         for event in read_jsonl(source_lake / "silver/normalized_events.jsonl", missing_ok=True, base_dir=source_lake):
             for control_id in set(event.get("control_ids", [])):
                 inputs.setdefault(control_id, []).append(event)
-    ccf_results = load_requirement_results(source_lake, sealed=bool(snapshot_id))
+    # A snapshot can be taken after evidence in its generation expired.
+    judged = (
+        results_at(source_lake, parse_event_time(evaluated_at))
+        if snapshot_id and isinstance(generation, dict)
+        else None
+    )
+    if judged is None:
+        ccf_results = load_requirement_results(source_lake, sealed=bool(snapshot_id))
+    else:
+        controls, ccf_results = judged[0], requirement_results_from(judged[1])
     observations: list[JsonObject] = []
     findings: list[JsonObject] = []
     control_selections: list[JsonObject] = []

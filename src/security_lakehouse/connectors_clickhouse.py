@@ -24,6 +24,7 @@ from security_lakehouse.io import read_json
 from security_lakehouse.lake_mapping import (
     MappingSpec,
     compile_select,
+    mapped_table,
     probe_mappings,
     read_fixture_rows,
     resolve_mappings,
@@ -126,7 +127,34 @@ class ClickHouseClient:
         query = compile_select(
             spec, "clickhouse", since=since, limit=limit, default_namespace=(safe_identifier(self.database),)
         )
-        return self._query_json_each_row(query.sql, params=query.clickhouse_parameters())
+        sql = query.sql
+        if spec.observed_format == "timestamp":
+            sql = self._with_utc_times(spec, sql)
+        return self._query_json_each_row(sql, params=query.clickhouse_parameters())
+
+    def _with_utc_times(self, spec: MappingSpec, sql: str) -> str:
+        """Have the server print observed times in UTC, as the mapping reads them.
+
+        ClickHouse prints a time in the column's or server's zone without naming
+        it. A ``session_timezone`` setting would also fix that, but a role limited
+        to ``readonly=1`` may not change settings.
+        """
+        column = safe_identifier(spec.observed_column)
+        table = mapped_table(spec, "clickhouse", (safe_identifier(self.database),))
+        described = self._query_json_each_row(
+            f"SELECT toTypeName({column}) AS column_type, timezone() AS server_zone FROM {table} LIMIT 1"  # noqa: S608
+            " FORMAT JSONEachRow"
+        )
+        if not described or "DateTime" not in described[0]["column_type"]:
+            return sql
+        named = re.search(r"'([^']+)'", described[0]["column_type"])
+        if (named[1] if named else described[0]["server_zone"]) in {"UTC", "Etc/UTC"}:
+            return sql
+        inner = sql.removesuffix(" FORMAT JSONEachRow")
+        return (
+            f"SELECT * REPLACE (toTimeZone({column}, 'UTC') AS {column}) FROM ({inner})"  # noqa: S608
+            f" ORDER BY {column} FORMAT JSONEachRow"
+        )
 
     def show_tables(self) -> list[str]:
         rows = self._query_json_each_row(f"SHOW TABLES FROM {safe_identifier(self.database)} FORMAT JSONEachRow")

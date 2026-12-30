@@ -82,13 +82,18 @@ def _only(rows, **match):
     return row
 
 
-def _oscal_status(lake, **kwargs):
+def _props(finding):
+    return {prop["name"]: prop["value"] for prop in finding["props"]}
+
+
+def _oscal_finding(lake, **kwargs):
     document = build_assessment_results(lake, **kwargs)["assessment-results"]
-    for finding in document["results"][0]["findings"]:
-        props = {prop["name"]: prop["value"] for prop in finding["props"]}
-        if props["trustops-control-id"] == CONTROL:
-            return props["trustops-ccf-status"]
-    raise AssertionError("control missing from the OSCAL export")
+    (finding,) = [f for f in document["results"][0]["findings"] if _props(f)["trustops-control-id"] == CONTROL]
+    return finding
+
+
+def _oscal_status(lake, **kwargs):
+    return _props(_oscal_finding(lake, **kwargs))["trustops-ccf-status"]
 
 
 def views(lake, capsys):
@@ -302,6 +307,29 @@ def test_frozen_reads_keep_the_result_of_their_own_time(evaluate, monkeypatch):
     report = build_framework_report(lake, tenant_id="platform", framework_ids=[FRAMEWORK])
     assert _only(report["requirements"], control_id=CONTROL)["status"] == "pass"
     assert _oscal_status(lake) == "stale"
+
+
+def test_snapshot_taken_after_expiry_does_not_freeze_or_export_a_pass(evaluate):
+    lake = evaluate([record()])
+    snapshot = assessment.write_assessment_snapshot(lake)
+    frozen = json.loads(snapshot.read_text(encoding="utf-8"))
+    assert CONTROL in frozen["stale_controls"]
+    assert _only(frozen["control_posture"], control_id=CONTROL)["status"] == "stale"
+    finding = _oscal_finding(lake, snapshot_id=snapshot.stem)
+    assert finding["target"]["status"]["state"] == "not-satisfied"
+    assert _props(finding)["trustops-status"] == "stale"
+    assert _props(finding)["trustops-ccf-status"] == "stale"
+
+
+def test_export_of_an_older_snapshot_withholds_a_pass_it_recorded_as_stale(evaluate, monkeypatch):
+    lake = evaluate([record()])
+    sealed = io.read_jsonl(lake / "gold" / "control_posture.jsonl")
+    with monkeypatch.context() as released:
+        released.setattr(assessment, "current_control_posture", lambda _lake: sealed)
+        snapshot = assessment.write_assessment_snapshot(lake)
+    finding = _oscal_finding(lake, snapshot_id=snapshot.stem)
+    assert finding["target"]["status"]["state"] == "not-satisfied"
+    assert _props(finding)["trustops-status"] == "stale"
 
 
 def test_reads_reuse_one_evaluation_until_evidence_changes_status(evaluate, monkeypatch):

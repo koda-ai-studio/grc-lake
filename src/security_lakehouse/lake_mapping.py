@@ -1222,6 +1222,7 @@ def collect_mapped_evidence(
         cursor = progress.cursors.get(spec.name) if progress else None
         start = cursor.position if cursor else since if spec.incremental else None
         lookback = timedelta(minutes=spec.lookback_minutes)
+        now = collected_at or datetime.now(UTC)
         if cursor and cursor.catching_up:
             spec = replace(spec, lookback_minutes=0)
         rows = fetch(spec, start, max_rows + 1)
@@ -1251,7 +1252,7 @@ def collect_mapped_evidence(
             )
             events.extend(result.events)
             continue
-        if result.errors and not result.events:
+        if result.errors and not result.events and not (cursor and cursor.catching_up):
             raise MappedRowsError(
                 f"mapping {spec.name!r}: none of {len(result.errors)} fetched rows could be mapped "
                 f"(first error: {result.errors[0]['error']}); run 'grc-lake lake map --dry-run'"
@@ -1273,7 +1274,8 @@ def collect_mapped_evidence(
                 resume=resume,
                 unmapped=unmapped,
                 truncated=truncated,
-                late_after=(collected_at or datetime.now(UTC)) - lookback,
+                late_after=now - lookback,
+                now=now,
             )
         if unmapped or truncated:
             if result.errors:
@@ -1319,12 +1321,14 @@ def _record_progress(
     unmapped: int,
     truncated: bool,
     late_after: datetime,
+    now: datetime,
 ) -> None:
     active = cursor if cursor and cursor.catching_up else None
     replay_from = active.replay_from if active else None
     if resume:
         if replay_from is None and parse_event_time(resume) > late_after:
-            replay_from = resume
+            # A row dated in the future must not carry the position past rows still to come.
+            replay_from = min(resume, utc_iso(now), key=parse_event_time)
         progress.cursors[spec.name] = MappingCursor(
             resume, True, unmapped, replay_from, active.began_at if active else start
         )
@@ -1340,9 +1344,9 @@ def _record_progress(
     reached = [event["event_time"] for event in result.events]
     position = max([*reached, *([start] if start else [])], key=parse_event_time, default=None)
     if position is not None:
-        if replay_from is not None:
-            position = min(position, replay_from, key=parse_event_time)
-        progress.cursors[spec.name] = MappingCursor(position)
+        position = min([position, utc_iso(now), *([replay_from] if replay_from else [])], key=parse_event_time)
+    # Saved even when nothing was read, so another table's position is never used instead.
+    progress.cursors[spec.name] = MappingCursor(position)
 
 
 def _mapping_gap(
@@ -1585,6 +1589,11 @@ def _quote(identifier: str, dialect: str) -> str:
     # Snowflake and ClickHouse: strictly validated bare identifiers (Snowflake
     # resolves them case-insensitively, matching how the views are read today).
     return identifier
+
+
+def mapped_table(spec: MappingSpec, dialect: str, default_namespace: tuple[str, ...] = ()) -> str:
+    """The validated, quoted table name a mapping reads."""
+    return _table_sql(spec.source_table, dialect, default_namespace)
 
 
 def _table_sql(table: str, dialect: str, default_namespace: tuple[str, ...]) -> str:

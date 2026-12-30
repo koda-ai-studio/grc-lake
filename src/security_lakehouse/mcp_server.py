@@ -1008,9 +1008,10 @@ def build_server(lake_dir: Path | None = None) -> FastMCP:
         with its id. Reuse idempotency_key when retrying an uncertain submission;
         interrupted jobs require inspection before any new request.
 
-        Uses incremental materialize below 100k events, or projects to a configured
-        warehouse sink above that threshold. This is the lake-wide eval step that
-        split schedules run separately from connector ingest syncs.
+        Accepts lakes below the operator's event limit, 100,000 by default. A server
+        refuses larger lakes; a local lake can also export to a configured warehouse
+        sink. This is the lake-wide eval step that split schedules run separately
+        from connector ingest syncs.
         """
         return _post("/api/v1/ingestion/eval", lake, {"actor": actor}, idempotency_key=idempotency_key)
 
