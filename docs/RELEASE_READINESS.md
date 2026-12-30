@@ -543,6 +543,11 @@ architectures passed the HIGH/CRITICAL and fixable MEDIUM policy. It reported on
 finding, CVE-2026-137940 in Pillow, rated MEDIUM with no fixed version. This is a dated
 scan result, not a guarantee against future advisories.
 
+Later the same day, scanners began reporting CVE-2026-111497, a CRITICAL memory error in
+the Brotli decoder bundled with pyarrow. The published 0.3.28 image contains the affected
+pyarrow 23.0.1, so it no longer passes the policy. The fix, pyarrow 26.0.1, needs a new
+release. Until then, do not read Parquet files from untrusted sources with this image.
+
 The publishing workflow also passed the authenticated runtime checks on both
 architectures before pushing the image. GitHub attestations for the wheel, sdist,
 chart and published image index were verified against the exact source commit,
