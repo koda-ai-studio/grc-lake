@@ -11,6 +11,8 @@ paths and URLs; the run-record persistence guard reduces any error containing
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterable
 from typing import Any
 
 COLLECTION_GAP_ATTRIBUTE = "collection_gap"
@@ -62,6 +64,29 @@ class CollectionGapError(ConnectorAccessError):
         }
 
 
+def unreadable_item_gaps(
+    statuses: Iterable[int], *, item: str, collection: str, api: str, permission: str
+) -> list[dict[str, Any]]:
+    """Gap attributes, one per reason, for items whose own read returned an HTTP error status."""
+    reasons = Counter(
+        "permission_denied" if status in (401, 403) else "rate_limited" if status == 429 else "provider_error"
+        for status in statuses
+    )
+    return [
+        {
+            **CollectionGapError(
+                f"{api} did not return the {item} for {count} record(s); coverage is incomplete",
+                collection=collection,
+                reason=reason,
+                api=api,
+                permission=permission if reason == "permission_denied" else None,
+            ).attributes(),
+            "unreadable": count,
+        }
+        for reason, count in sorted(reasons.items())
+    ]
+
+
 def collection_gaps(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Summarize coverage-gap evidence rows for run metadata and CLI output."""
     gaps: list[dict[str, Any]] = []
@@ -89,4 +114,5 @@ __all__ = [
     "ConnectorConfigError",
     "ConnectorOperatorError",
     "collection_gaps",
+    "unreadable_item_gaps",
 ]

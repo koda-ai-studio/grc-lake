@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from security_lakehouse import netguard
+from security_lakehouse.connector_errors import unreadable_item_gaps
 from security_lakehouse.connector_ids import stable_id_slug
 from security_lakehouse.http_response import read_json_response
 from security_lakehouse.ingestion import backoff
@@ -332,13 +333,44 @@ def collect_google_workspace_evidence(
         rows.append(_user_event(client.customer_id, org, user, now, tenant_id))
         rows.append(_mfa_event(client.customer_id, org, user_id, user, now, tenant_id))
 
+    unreadable: list[int] = []
     for group in client.groups():
         group_id = str(group.get("id") or "").strip()
         if not group_id:
             continue
-        members = _safe_members(client, group_id)
+        members: list[dict[str, Any]] | None
+        try:
+            members = client.members(group_id)
+        except urllib.error.HTTPError as exc:
+            # One unreadable group must not abort the run or read as an empty group.
+            members = None
+            unreadable.append(exc.code)
         rows.append(_group_event(client.customer_id, org, group, members, now, tenant_id))
 
+    for attributes in unreadable_item_gaps(
+        unreadable,
+        item="group members",
+        collection="group_members",
+        api="Google Workspace Directory",
+        permission="admin.directory.group.readonly",
+    ):
+        rows.append(
+            _event(
+                org=org,
+                collected_at=now,
+                tenant_id=tenant_id,
+                signal="collection_gap",
+                dedupe_key=f"group_members:{attributes['reason']}",
+                event_type="google_workspace.collection_gap",
+                asset_id=f"google_workspace:org:{org}",
+                asset_type="identity_population",
+                controls=[],
+                status="not_evaluated",
+                severity="info",
+                evidence_ref=f"{DIRECTORY_API_BASE}/groups",
+                attributes=attributes,
+            )
+        )
     return rows
 
 
@@ -439,13 +471,13 @@ def _group_event(
     customer_id: str,
     org: str,
     group: dict[str, Any],
-    members: list[dict[str, Any]],
+    members: list[dict[str, Any]] | None,
     collected_at: datetime,
     tenant_id: str,
 ) -> dict[str, Any]:
     group_id = str(group["id"])
-    member_emails = sorted({str(m.get("email")) for m in members if m.get("email")})
-    roles = sorted({str(m.get("role")).upper() for m in members if m.get("role")})
+    member_emails = sorted({str(m.get("email")) for m in members or [] if m.get("email")})
+    roles = sorted({str(m.get("role")).upper() for m in members or [] if m.get("role")})
     # A group that grants elevated membership roles is worth surfacing.
     has_elevated = any(role in {"OWNER", "MANAGER"} for role in roles)
     evidence_ref = f"{DIRECTORY_API_BASE}/groups/{group_id}/members"
@@ -459,17 +491,18 @@ def _group_event(
         asset_id=f"google_workspace:group:{group_id}",
         asset_type="identity_group",
         controls=GROUP_CONTROLS,
-        status="open" if has_elevated else "observed",
+        status="not_evaluated" if members is None else "open" if has_elevated else "observed",
         severity="low" if has_elevated else "info",
         evidence_ref=evidence_ref,
         attributes={
             "group_id": group_id,
             "group_email": group.get("email"),
             "group_name": group.get("name"),
-            "member_count": len(members),
-            "member_emails": member_emails,
-            "member_roles": roles,
-            "has_elevated_role": has_elevated,
+            "membership_read_complete": members is not None,
+            "member_count": None if members is None else len(members),
+            "member_emails": None if members is None else member_emails,
+            "member_roles": None if members is None else roles,
+            "has_elevated_role": None if members is None else has_elevated,
         },
     )
 
@@ -515,18 +548,6 @@ def _event(
         },
         "attributes": attributes,
     }
-
-
-def _safe_members(
-    client: GoogleWorkspaceClient | GoogleWorkspaceFixtureClient,
-    group_id: str,
-) -> list[dict[str, Any]]:
-    try:
-        return client.members(group_id)
-    except urllib.error.HTTPError:
-        # A members read that the token cannot authorize must not abort the run;
-        # the group event records an empty-membership signal instead.
-        return []
 
 
 def _org_slug(org_url: str) -> str:
