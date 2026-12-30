@@ -98,16 +98,16 @@ MCP tools: `get_ingestion_status`, `list_eval_runs`, `run_lake_eval`, `run_sched
 ### Evaluation routing at 100k events
 
 `run_lake_eval` enters the warehouse tier when the larger of raw and silver row
-counts is **at least 100,000**. Without an eligible sink, that path refuses the
+counts is **at least 100,000**, or the value of `GRC_LAKE_EVALUATION_EVENTS`. Without an eligible sink, that path refuses the
 evaluation. An operator-owned filesystem run can configure Snowflake, ClickHouse
 or DuckDB, evaluate in Python, then export the committed generation. `local_result`
 and `export_result` distinguish assessment publication from export success.
 `gold/lake_scale.json` records the policy and `/api/v1/ingestion/status` exposes it.
 
-Server-mode evaluation deliberately excludes process-wide sink credentials. It
-therefore remains blocked at that threshold until tenant-scoped export destinations
-are implemented. Adding distributed workers or setting a sink environment variable
-on a server does not remove this guard. Direct pipeline/benchmark commands are a
+Server-mode evaluation deliberately excludes process-wide sink credentials, so a
+sink environment variable or more distributed workers do not lift the limit there.
+Raise `GRC_LAKE_EVALUATION_EVENTS` instead, on every process that evaluates. The
+sink does not reduce memory: evaluation always runs in Python on one worker. Direct pipeline/benchmark commands are a
 separate entry point; their ability to run a dataset is not proof that the server
 will accept it or that memory limits are safe.
 
@@ -168,6 +168,11 @@ production capacity or native AMD64 measurements. Cold handler timing excludes
 HTTP transport; its response remains 5.33 MB with the existing inline violation
 limit. Full evaluation still keeps raw and normalized events in memory.
 
+On December 29, 2026, single local runs on macOS ARM64 with one control per
+event took 54 s and 1,052 MiB peak RSS for 100,000 events, and 142 s,
+2,590 MiB peak RSS and 2.6 GB of lake files for 300,000. Growth is roughly linear, so
+use these only as a starting point for sizing `GRC_LAKE_EVALUATION_EVENTS`.
+
 ## Evaluation admission budgets
 
 Both full and incremental pipeline entry points validate raw input before building
@@ -177,10 +182,12 @@ local host, container or cloud worker:
 | Setting                           |             Default | Allowed range | Effect                                                            |
 | --------------------------------- | ------------------: | ------------: | ----------------------------------------------------------------- |
 | `GRC_LAKE_EVALUATION_INPUT_BYTES` | 268435456 (256 MiB) |  1–4294967296 | Maximum raw input bytes per evaluation                            |
+| `GRC_LAKE_EVALUATION_EVENTS`      |              100000 |    1–10000000 | Events at which an evaluation is refused, or exported to a sink   |
 | `GRC_LAKE_EVALUATION_RELATIONS`   |             1000000 |    1–10000000 | Maximum explicit control and safeguard bindings across raw events |
 | Raw record size                   |               8 MiB |         Fixed | Rejects an oversized JSONL record                                 |
 
-Invalid configuration, excessive bytes or excessive explicit relations reject the
+An invalid `GRC_LAKE_EVALUATION_EVENTS` is logged and the default applies. For the
+other settings, invalid configuration, excessive bytes or excessive explicit relations reject the
 run before publication; the prior generation remains current. Evidence is not
 silently truncated. Relation admission counts raw bindings, not all possible
 derived catalog fan-out. These are admission guards, not a hard RSS cap or a
@@ -190,6 +197,5 @@ and a single tenant's run stays on one worker.
 For a small deployment, retain defaults and measure representative evidence before
 changing them. For several tenants, budget worker concurrency against aggregate
 peak RSS, disk headroom, queue delay and provider throttling. Raising an input
-limit does not enable distributed evaluation within a tenant or remove the server's
-100k-event routing guard. Qualify larger limits using full-pipeline measurements;
+limit does not enable distributed evaluation within a tenant. Qualify larger limits using full-pipeline measurements;
 compact API read benchmarks do not establish safe evaluation capacity.

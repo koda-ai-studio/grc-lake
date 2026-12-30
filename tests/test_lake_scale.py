@@ -6,7 +6,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from security_lakehouse.connector_state import append_config_event, latest_config
+from security_lakehouse.generations import active_generation
 from security_lakehouse.lake_eval import run_lake_eval
 from security_lakehouse.lake_scale import (
     DEFAULT_EVAL_SCHEDULE,
@@ -86,6 +89,61 @@ def test_resolve_materialize_strategy_warehouse_required_above_threshold(tmp_pat
     strategy = resolve_materialize_strategy(lake, raw, env={})
     assert strategy["mode"] == "warehouse_required"
     assert strategy["warehouse_sink_configured"] is False
+
+
+def test_an_operator_can_raise_the_event_limit_in_server_mode(tmp_path: Path, monkeypatch) -> None:
+    from security_lakehouse.execution_mode import server_execution
+
+    lake = tmp_path / "lake"
+    raw = lake / "raw/connector_events.jsonl"
+    write_audit_scale_fixture(raw, 30, controls_per_event=1, open_ratio=0.1, seed=4)
+    monkeypatch.setattr("security_lakehouse.lake_scale.WAREHOUSE_ROW_THRESHOLD", 10)
+    with server_execution("platform-a"):
+        refused = run_lake_eval(lake)
+        assert refused.mode == "warehouse_required"
+        assert "GRC_LAKE_EVALUATION_EVENTS" in str(refused.error)
+        monkeypatch.setenv("GRC_LAKE_EVALUATION_EVENTS", "31")
+        accepted = run_lake_eval(lake)
+    assert accepted.result == "ok" and accepted.mode == "local_full"
+    assert accepted.strategy["warehouse_row_threshold"] == 31
+
+
+@pytest.mark.parametrize("value", ["", "many", "0", "-5", "10000001"])
+def test_an_invalid_event_limit_keeps_the_default(tmp_path: Path, monkeypatch, value: str) -> None:
+    raw = tmp_path / "raw.jsonl"
+    write_audit_scale_fixture(raw, 12, controls_per_event=1, open_ratio=0.1, seed=4)
+    monkeypatch.setattr("security_lakehouse.lake_scale.WAREHOUSE_ROW_THRESHOLD", 10)
+    monkeypatch.setenv("GRC_LAKE_EVALUATION_EVENTS", value)
+    strategy = resolve_materialize_strategy(tmp_path / "lake", raw, env={})
+    assert strategy["mode"] == "warehouse_required"
+    assert strategy["warehouse_row_threshold"] == 10
+
+
+def test_a_run_does_not_load_its_own_evidence_twice(tmp_path: Path, monkeypatch) -> None:
+    """The posture step reuses the rows in memory and writes what a fresh read would."""
+    from security_lakehouse import assessment
+
+    raw = tmp_path / "raw.jsonl"
+    lake = tmp_path / "lake"
+    write_audit_scale_fixture(raw, 60, controls_per_event=2, open_ratio=0.3, seed=5)
+    now = datetime.now(UTC)
+    monkeypatch.setattr(assessment, "_utcnow", lambda: now)
+    read = assessment.read_jsonl
+    loaded: list[str] = []
+    monkeypatch.setattr(assessment, "read_jsonl", lambda path, **kw: loaded.append(Path(path).name) or read(path, **kw))
+    run_pipeline(raw, lake)
+    assert loaded == []
+
+    written = json.loads((lake / "gold/current_posture.json").read_text(encoding="utf-8"))
+    generation = active_generation(lake)
+    assert generation is not None
+    reread = assessment.build_current_posture(generation, now=now)
+    # Sealing the generation after the write adds its identity to later reads.
+    for sealed in ("generation", "assessment_hash"):
+        reread.pop(sealed, None)
+        written.pop(sealed, None)
+    assert written == reread
+    assert "normalized_events.jsonl" in loaded
 
 
 def test_configure_applies_split_schedule_defaults(tmp_path: Path) -> None:

@@ -417,7 +417,7 @@ def _write_generation(
     )
     from security_lakehouse.assessment import write_current_posture
 
-    write_current_posture(out)
+    write_current_posture(out, rows=(silver_rows, control_rows, control_test_rows))
     return PipelineResult(
         output_dir=str(out),
         raw_count=len(raw_rows),
