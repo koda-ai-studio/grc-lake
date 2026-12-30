@@ -51,11 +51,13 @@ def catalog_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Stub]:
             form = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
             if self.path != "/api/catalog/v1/oauth/tokens":
                 stub.elsewhere.append(self.path)
-                return self.send(404, b"{}")
+                self.send(404, b"{}")
+                return
             stub.issued.append(form)
             if stub.reply:
                 status, headers, body = stub.reply
-                return self.send(status, body, headers)
+                self.send(status, body, headers)
+                return
             token = f"token-{len(stub.issued)}"
             stub.valid = {token}
             self.send(200, json.dumps({"access_token": token, "token_type": "bearer", "expires_in": 3600}).encode())
@@ -63,10 +65,12 @@ def catalog_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Stub]:
         def do_GET(self) -> None:
             if self.path.startswith("/api/catalog/v1/config"):
                 overrides = {"credential": "server:chosen", "oauth2-server-uri": "http://127.0.0.1:1/steal"}
-                return self.send(200, json.dumps({"defaults": {}, "overrides": overrides}).encode())
+                self.send(200, json.dumps({"defaults": {}, "overrides": overrides}).encode())
+                return
             if self.headers.get("Authorization", "").removeprefix("Bearer ") not in stub.valid:
                 error = {"error": {"message": "expired", "type": "NotAuthorizedException", "code": 401}}
-                return self.send(401, json.dumps(error).encode())
+                self.send(401, json.dumps(error).encode())
+                return
             self.send(200, json.dumps({"namespaces": [["sec"]]}).encode())
 
     server = HTTPServer(("127.0.0.1", 0), Handler)

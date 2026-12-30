@@ -55,7 +55,10 @@ def write_customer_tables(catalog):
     catalog.create_namespace("customer")
     for name, rows in (("sign_ins", sign_ins), ("accounts", accounts)):
         data = pa.Table.from_pylist(rows)
-        catalog.create_table(("customer", name), schema=data.schema).append(data)
+        # Write data before the catalog's first commit: directories the container
+        # creates belong to its user, and this process could not write into them.
+        with catalog.create_table_transaction(("customer", name), schema=data.schema) as transaction:
+            transaction.append(data)
 
 
 def read_customer_tables(root, catalog_uri, client_id):
