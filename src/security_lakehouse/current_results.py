@@ -1,12 +1,12 @@
 """Stored results judged again at read time once evidence has passed its limit.
 
-A pipeline run seals its framework (CCF) results and freshness records for the
-moment it ran. Evidence keeps ageing afterwards, so a live read checks when the
-evidence last changed freshness status. Until the first change after the run,
-the sealed result is still right and is served as stored. After it, the same
-evaluator runs over the sealed evidence, safeguards and controls at that change,
-once per change. Sealed files are never rewritten, and readers of a snapshot or
-a frozen export ask for the sealed result instead.
+A pipeline run seals its framework (CCF) results, control results and freshness
+records for the moment it ran. Evidence keeps ageing afterwards, so a live read
+checks when the evidence last changed freshness status. Until the first change
+after the run, the sealed result is still right and is served as stored. After
+it, the same evaluators run over the sealed evidence, safeguards and controls at
+that change, once per change. Sealed files are never rewritten, and readers of a
+snapshot or a frozen export ask for the sealed result instead.
 """
 
 from __future__ import annotations
@@ -16,11 +16,11 @@ import sqlite3
 import tempfile
 import weakref
 from bisect import bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from security_lakehouse.connectors import DEFAULT_CONNECTOR_CATALOG
 from security_lakehouse.evidence_freshness import freshness_status_changes, refresh_record
@@ -28,21 +28,27 @@ from security_lakehouse.generations import generation_reader, pinned_path
 from security_lakehouse.io import file_version, iter_jsonl, read_json, read_jsonl
 from security_lakehouse.jsontypes import JsonObject
 from security_lakehouse.models import parse_event_time, utc_iso
-from security_lakehouse.read_cache import DerivedCache, input_versions
+from security_lakehouse.read_cache import DerivedCache, copy_rows, input_versions
 from security_lakehouse.vocabulary import ControlVerdict
 
 __all__ = [
     "CurrentAssessment",
     "current_assessment",
+    "current_control_posture",
+    "current_control_tests",
     "current_freshness",
     "freshness_refresher",
+    "iter_current_control_tests",
     "reevaluation_time",
 ]
 
 _FRESHNESS = "gold/evidence_freshness.jsonl"
 _ASSESSMENT = "gold/ccf_assessment.json"
 _EVENTS = "silver/normalized_events.jsonl"
-_CATALOGS = ("catalog/safeguards.json", "catalog/control_map.json")
+_CONTROL_MAP = "catalog/control_map.json"
+_CATALOGS = ("catalog/safeguards.json", _CONTROL_MAP)
+_POSTURE = "gold/control_posture.jsonl"
+_TESTS = "gold/control_tests.jsonl"
 _WITHHELD_REASON = "Evidence freshness changed after this result was stored; run the pipeline to evaluate it again."
 
 
@@ -64,8 +70,14 @@ class CurrentAssessment:
             connection.commit()
 
 
+class _Controls(NamedTuple):
+    posture: list[JsonObject]
+    tests: list[JsonObject]
+
+
 _CHANGES: DerivedCache[tuple[datetime, ...]] = DerivedCache(max_entries=16, per_root=1)
 _ASSESSMENTS: DerivedCache[CurrentAssessment] = DerivedCache(max_entries=8, per_root=1)
+_CONTROLS: DerivedCache[_Controls] = DerivedCache(max_entries=8, per_root=1)
 
 
 def _changes_after_evaluation(lake: Path) -> tuple[datetime, ...]:
@@ -120,6 +132,78 @@ def current_assessment(lake: str | Path) -> CurrentAssessment | None:
         moment,
     )
     return _ASSESSMENTS.get(lake, "ccf", version, lambda: CurrentAssessment(_evaluate(lake, moment)))
+
+
+@generation_reader
+def current_control_posture(lake: str | Path, *, missing_ok: bool = True) -> list[JsonObject]:
+    """Control posture rows with each status as it stands now."""
+    lake = Path(lake)
+    current = _current_controls(lake)
+    if current is None:
+        return read_jsonl(lake / _POSTURE, missing_ok=missing_ok, base_dir=lake)
+    return copy_rows(current.posture)
+
+
+@generation_reader
+def current_control_tests(lake: str | Path, *, missing_ok: bool = True) -> list[JsonObject]:
+    """Control test rows with each result as it stands now."""
+    lake = Path(lake)
+    current = _current_controls(lake)
+    if current is None:
+        return read_jsonl(lake / _TESTS, missing_ok=missing_ok, base_dir=lake)
+    return copy_rows(current.tests)
+
+
+def iter_current_control_tests(lake: Path) -> Iterable[JsonObject]:
+    """Control test rows for one pass inside a pinned read, streaming the file while the sealed results hold.
+
+    Callers must not modify the rows.
+    """
+    current = _current_controls(lake)
+    return iter_jsonl(lake / _TESTS, missing_ok=True, base_dir=lake) if current is None else current.tests
+
+
+def _current_controls(lake: Path) -> _Controls | None:
+    from security_lakehouse.programs import DEFAULT_PROGRAM_CATALOG
+
+    moment = reevaluation_time(lake)
+    if moment is None or not all(pinned_path(lake / relative).is_file() for relative in (_POSTURE, _TESTS)):
+        return None
+    version = (
+        input_versions(lake, (_EVENTS, _POSTURE, _TESTS, _CONTROL_MAP)),
+        file_version(DEFAULT_CONNECTOR_CATALOG),
+        file_version(DEFAULT_PROGRAM_CATALOG),
+        moment,
+    )
+    return _CONTROLS.get(lake, "controls", version, lambda: _evaluate_controls(lake, moment))
+
+
+def _evaluate_controls(lake: Path, moment: datetime) -> _Controls:
+    from security_lakehouse.pipeline import evaluate_controls
+
+    if all(pinned_path(lake / relative).is_file() for relative in (_EVENTS, _CONTROL_MAP)):
+        controls = {str(row["control_id"]): row for row in read_json(lake / _CONTROL_MAP, base_dir=lake)["controls"]}
+        _freshness, posture, tests = evaluate_controls(read_jsonl(lake / _EVENTS, base_dir=lake), controls, now=moment)
+        return _Controls(posture, tests)
+    posture, tests = (read_jsonl(lake / relative, base_dir=lake) for relative in (_POSTURE, _TESTS))
+    return _Controls(
+        [
+            {
+                **row,
+                "status": ControlVerdict.NOT_EVALUATED.value,
+                "rule_reasons": [*(row.get("rule_reasons") or []), _WITHHELD_REASON],
+            }
+            if row.get("status") == ControlVerdict.PASS
+            else row
+            for row in posture
+        ],
+        [
+            {**row, "result": "needs_evidence", "status": "collecting", "next_action": _WITHHELD_REASON}
+            if row.get("result") == "pass"
+            else row
+            for row in tests
+        ],
+    )
 
 
 def _evaluate(lake: Path, moment: datetime) -> JsonObject:

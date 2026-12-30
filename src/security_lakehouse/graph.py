@@ -26,7 +26,12 @@ from security_lakehouse.catalog import (
     framework_registry_view,
 )
 from security_lakehouse.ccf_requirement_results import ccf_result_fields, load_requirement_results
-from security_lakehouse.current_results import current_freshness, reevaluation_time
+from security_lakehouse.current_results import (
+    current_control_posture,
+    current_control_tests,
+    current_freshness,
+    reevaluation_time,
+)
 from security_lakehouse.framework_provenance import framework_pack_state
 from security_lakehouse.generations import generation_reader, pinned_path
 from security_lakehouse.io import canonical_sha256, file_version, read_json, read_jsonl
@@ -158,12 +163,10 @@ def _build_compliance_graph(lake: Path) -> dict[str, Any]:
     )
     events = _silver_event_rows(lake)
     assets = _gold_asset_rows(lake)
-    posture = {
-        r["control_id"]: r for r in read_jsonl(lake / "gold/control_posture.jsonl", missing_ok=True, base_dir=lake)
-    }
+    posture = {r["control_id"]: r for r in current_control_posture(lake)}
     # The control test is the verdict the Controls page and the investigation
     # view show; posture alone reports missing evidence as stale.
-    tests = {r["control_id"]: r for r in read_jsonl(lake / "gold/control_tests.jsonl", missing_ok=True, base_dir=lake)}
+    tests = {r["control_id"]: r for r in current_control_tests(lake)}
     # Keyed exactly as the freshness projection records each source row.
     freshness = {
         (str(r.get("tenant_id") or ""), str(r.get("event_id") or ""), str(r.get("asset_id") or "")): r
@@ -544,9 +547,7 @@ def build_repository_graph(lake_dir: str | Path) -> dict[str, Any]:
         or str((row.get("entity") or {}).get("asset_type") or "") == "repository"
     ]
     freshness_index = _freshness_index(lake)
-    posture = {
-        r["control_id"]: r for r in read_jsonl(lake / "gold/control_posture.jsonl", missing_ok=True, base_dir=lake)
-    }
+    posture = {r["control_id"]: r for r in current_control_posture(lake)}
     nodes: dict[str, dict[str, Any]] = {}
     edges: dict[str, dict[str, Any]] = {}
 

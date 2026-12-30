@@ -58,7 +58,13 @@ from security_lakehouse.connector_state import (
     run_discovery,
     run_probe,
 )
-from security_lakehouse.current_results import current_freshness, freshness_refresher
+from security_lakehouse.current_results import (
+    current_control_posture,
+    current_control_tests,
+    current_freshness,
+    freshness_refresher,
+    reevaluation_time,
+)
 from security_lakehouse.execution_mode import in_server_mode
 from security_lakehouse.framework_detail import build_framework_detail, page_framework_detail
 from security_lakehouse.framework_provenance import build_framework_view
@@ -273,17 +279,11 @@ COLLECTION_LOADERS: dict[str, tuple[str, Callable[[Path], list[JsonObject]]]] = 
     "/api/v1/ccf/asset-results": ("ccf.asset-results", lambda lake: _ccf_assessment(lake)["asset_results"]),
     "/api/v1/controls": (
         "controls",
-        lambda lake: with_ccf_results(
-            read_jsonl(lake / "gold" / "control_posture.jsonl", missing_ok=True, base_dir=lake),
-            load_requirement_results(lake),
-        ),
+        lambda lake: with_ccf_results(current_control_posture(lake), load_requirement_results(lake)),
     ),
     "/api/v1/control-tests": (
         "control-tests",
-        lambda lake: with_ccf_results(
-            read_jsonl(lake / "gold" / "control_tests.jsonl", missing_ok=True, base_dir=lake),
-            load_requirement_results(lake),
-        ),
+        lambda lake: with_ccf_results(current_control_tests(lake), load_requirement_results(lake)),
     ),
     "/api/v1/evidence": (
         "evidence",
@@ -1550,11 +1550,13 @@ def streamed_page_response(lake: Path, path: str, params: Params) -> JsonObject:
     so an invalid row anywhere still fails the request as the materialized path
     did, and a page parses only its own rows. With filters, one streaming pass
     counts matches and keeps only the page. A ``sort`` needs every row, so it
-    falls back to the materialized collection path. Rows come in file order
-    either way, matching the materialized path.
+    falls back to the materialized collection path, as do control tests judged
+    again since the run, whose file is out of date. Rows come in file order
+    otherwise, matching the materialized path.
     """
     resource, relative = STREAMED_COLLECTIONS[path]
-    if first_param(params, "sort"):
+    outdated = path == "/api/v1/control-tests" and reevaluation_time(lake) is not None
+    if first_param(params, "sort") or outdated:
         return collection_response(resource, COLLECTION_LOADERS[path][1](lake), params)
     _, limit, offset = paginate_collection([], params)
     filters = _collection_filters(params)

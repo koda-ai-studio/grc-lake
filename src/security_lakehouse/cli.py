@@ -3018,7 +3018,9 @@ def _scheduler_run(args: argparse.Namespace) -> int:
 
 
 def _assessment_tests(args: argparse.Namespace) -> int:
-    rows = read_jsonl(Path(args.lake) / "gold" / "control_tests.jsonl")
+    from security_lakehouse.current_results import current_control_tests
+
+    rows = current_control_tests(args.lake, missing_ok=False)
     if args.result:
         rows = [row for row in rows if row["result"] == args.result]
     print(json.dumps({"count": len(rows), "control_tests": rows}, indent=2, sort_keys=True))

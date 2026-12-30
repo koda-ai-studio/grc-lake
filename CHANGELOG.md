@@ -5,6 +5,7 @@ Python package, Helm chart, and bundled web console.
 
 ## Unreleased
 
+- Stop showing a control or control test as passing once its evidence has expired, without waiting for the next pipeline run. The API, console, graphs, audit readiness counts, evaluation accuracy, workflow control checks, agent evidence gaps, `assessment tests` and live OSCAL export now re-evaluate control results when evidence changes status, as framework results already do.
 - Make **Test connection** contact BigQuery, Databricks and Iceberg or Parquet sources. It used to check only the settings and report success. It now checks every mapped table and names those it cannot read; BigQuery uses a dry run that is not billed
 - Read Iceberg and Parquet tables in small groups of files, keeping only the rows within the row limit, instead of loading every matching row into memory first
 - Add a read-only PostgreSQL reader (preview), `postgres-evidence-db`. It reads existing tables and views through lake mappings, verifies the server certificate, and fails when row-level security would hide rows. Tested against a local PostgreSQL 16 server only

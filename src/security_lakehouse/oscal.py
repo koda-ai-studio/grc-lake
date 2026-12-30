@@ -49,7 +49,7 @@ from urllib.parse import quote
 from security_lakehouse.assessment import _assessment_hash, load_snapshot
 from security_lakehouse.catalog import load_control_catalog, load_framework_registry
 from security_lakehouse.ccf_requirement_results import ccf_result_fields, load_requirement_results
-from security_lakehouse.current_results import reevaluation_time
+from security_lakehouse.current_results import current_control_posture, reevaluation_time
 from security_lakehouse.evidence_provenance import contains_synthetic_evidence
 from security_lakehouse.generations import generation_identity, generation_reader, pin_generation, verify_generation
 from security_lakehouse.io import file_sha256, read_json, read_jsonl, resolve_path
@@ -345,7 +345,7 @@ def build_assessment_results(
                 verify_generation(pinned)
             else:
                 raise ValueError("live assessment export requires a verified generation; run the pipeline first")
-        controls = read_jsonl(lake / "gold" / "control_posture.jsonl", missing_ok=True, base_dir=lake)
+        controls = current_control_posture(lake)
         # The live case only needs evaluated_at/a version/generation -- not a
         # full posture recomputation (violations, evidence freshness, framework
         # scores). Hash the control rows actually being exported instead of
