@@ -26,7 +26,9 @@ Have your identity system or secret broker supply a short-lived bearer token in
 `GRC_LAKE_ICEBERG_TOKEN` for this process. Do not put the token in command arguments,
 source files, shell history, or repository configuration. The command accepts an
 environment-variable name, never a token value. Renew expired tokens externally;
-the adapter does not retain a client secret or refresh token.
+publishing does not retain a client secret or refresh token. Scheduled reads of
+your own tables can use client credentials instead; see
+[Read tables from a REST catalog](#read-tables-from-a-rest-catalog).
 
 ```bash
 grc-lake pipeline publish-iceberg \
@@ -48,6 +50,32 @@ generation identity, source hash, row count, and whether the generation was alre
 published. It excludes tokens, catalog configuration, storage credentials, and
 metadata-file locations. Evidence itself can contain sensitive asset identifiers,
 owners, and references; enforce storage access and retention accordingly.
+
+## Read tables from a REST catalog
+
+`iceberg-parquet-lake` reads tables you already keep in Apache Polaris or another
+Iceberg REST catalog, whether they hold OCSF records or your own columns. Set
+`catalog_type` to `rest` with these settings, and add a
+[lake mapping](BRING_YOUR_OWN_LAKE.md) for each table:
+
+| Setting             | Value                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| `uri`               | Catalog endpoint, for example `https://polaris.example.com/api/catalog`               |
+| `warehouse`         | Catalog name                                                                          |
+| `client_id`         | OAuth client ID of a read-only principal                                              |
+| `client_secret_ref` | Name of the environment variable holding its secret                                   |
+| `scope`             | Optional; defaults to `PRINCIPAL_ROLE:ALL`, every Polaris role granted to that client |
+
+Each sync requests its own token from the catalog's `/v1/oauth/tokens` endpoint,
+and requests another if it expires during the read. The secret and tokens stay in
+memory. A catalog that takes tokens only from a separate identity provider needs
+`credential_ref`, the name of a variable holding a bearer token that you renew.
+Set one or the other, not both.
+
+In Polaris, `TABLE_READ_DATA` on the namespace is enough to read; do not grant
+write privileges. The catalog must be on a public HTTPS address. Storage must be
+AWS S3, or Google Cloud Storage when `warehouse` is a `gs://` location, with
+credentials vended by the catalog; custom S3 endpoints are ignored.
 
 ## Snapshot, schema, and failure behavior
 
@@ -97,6 +125,7 @@ does not establish object-storage isolation or credential vending for every clou
 | PyIceberg 0.12.0 / PyArrow 24.0.0   | Streaming batches into unpartitioned Iceberg v2 evidence snapshots                                                                            |
 | Apache Polaris 1.7.0                | Disposable loopback REST catalog with a synthetic local FILE warehouse                                                                        |
 | DuckDB 1.5.3 with Iceberg extension | Independent metadata-file reads, all-field parity, current and historical snapshots                                                           |
+| Reads from Polaris                  | An OCSF and a custom table read over several syncs by a client with only `TABLE_READ_DATA`; expired token renewed; writes refused             |
 | Schema evolution                    | Add a nullable string column, publish another generation, read the new schema                                                                 |
 | Catalog authorization               | A writer for one catalog receives a REST denial from a second catalog                                                                         |
 | Fault injection                     | Lost commit response, known failure, concurrent writer, tenant mismatch, tampering, incompatible schema, redirects, and auth-plugin injection |

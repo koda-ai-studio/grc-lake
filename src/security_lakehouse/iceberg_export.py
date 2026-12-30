@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import tempfile
 from pathlib import Path
@@ -127,12 +128,85 @@ def _identifier(value):
     return value
 
 
-def rest_catalog(uri, *, warehouse, token_env="GRC_LAKE_ICEBERG_TOKEN", allow_http_localhost=False, pin_public=False):
-    """Connect with an externally supplied short-lived bearer token, held in memory.
+# Asks Apache Polaris for every principal role granted to the client.
+DEFAULT_CLIENT_SCOPE = "PRINCIPAL_ROLE:ALL"
+_CLIENT_ID = re.compile(r"[\x21-\x7e]{1,255}")
+_SCOPE = re.compile(r"[A-Za-z0-9_:./-]+(?: [A-Za-z0-9_:./-]+)*")
+_MAX_TOKEN_RESPONSE = 64 * 1024
 
-    No client-secret argument, credential file, implicit named catalog, or OAuth
-    refresh credential is used. The catalog and its vended storage credentials
-    remain trusted infrastructure and must enforce namespace/storage permissions.
+
+def _harden_session(session, *, pin_public):
+    """No ambient proxy or netrc, no redirects, a timeout, and optionally public addresses only."""
+    session.trust_env = False
+    if pin_public:
+        adapter = netguard.pinned_requests_adapter(label="iceberg rest catalog")
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+    request = session.request
+
+    def bounded_request(method, url, **kwargs):
+        kwargs["timeout"] = 30
+        kwargs["allow_redirects"] = False
+        return request(method, url, **kwargs)
+
+    session.request = bounded_request
+    return session
+
+
+def _client_token(uri, *, client_id, client_secret, scope, pin_public):
+    """Exchange client credentials at the catalog's own token endpoint."""
+    import requests
+
+    failure = "the catalog did not issue a token; check client_id, its secret, and the scope"
+    try:
+        with (
+            _harden_session(requests.Session(), pin_public=pin_public) as session,
+            session.post(
+                uri.rstrip("/") + "/v1/oauth/tokens",
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "scope": scope,
+                },
+                stream=True,
+            ) as response,
+        ):
+            body = b""
+            if response.status_code == 200:
+                for chunk in response.iter_content(8192):
+                    body += chunk
+                    if len(body) > _MAX_TOKEN_RESPONSE:
+                        raise IcebergPublicationError("the catalog token response is too large")
+        payload = json.loads(body) if body else {}
+        token = payload.get("access_token") if isinstance(payload, dict) else None
+    except (requests.RequestException, ValueError) as exc:
+        if isinstance(exc, IcebergPublicationError):
+            raise
+        raise IcebergPublicationError(failure) from None
+    if not isinstance(token, str) or not token or any(character.isspace() for character in token):
+        raise IcebergPublicationError(failure)
+    return token
+
+
+def rest_catalog(
+    uri,
+    *,
+    warehouse,
+    token_env="GRC_LAKE_ICEBERG_TOKEN",
+    client_id=None,
+    client_secret_ref=None,
+    scope=None,
+    allow_http_localhost=False,
+    pin_public=False,
+):
+    """Connect with a supplied short-lived bearer token, or with OAuth client credentials.
+
+    With ``client_id`` and ``client_secret_ref`` (the name of the secret), a token
+    is requested from the catalog's own ``/v1/oauth/tokens`` endpoint for each
+    connection and again when it expires. The secret and tokens stay in memory.
+    The catalog and its vended storage credentials remain trusted infrastructure
+    and must enforce namespace/storage permissions.
     """
     parsed = urlsplit(uri)
     local_http = (
@@ -149,13 +223,33 @@ def rest_catalog(uri, *, warehouse, token_env="GRC_LAKE_ICEBERG_TOKEN", allow_ht
         raise IcebergPublicationError(
             "catalog URI must use HTTPS without embedded credentials; loopback HTTP requires explicit opt-in"
         )
-    if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", token_env):
-        raise IcebergPublicationError("the configured bearer-token environment variable is missing or invalid")
-    token = resolve_secret_ref(token_env, dict(runtime_env()), field="credential_ref", file_first=False)
-    if not token:
-        raise IcebergPublicationError("the configured bearer-token environment variable is missing or invalid")
-    if any(character.isspace() for character in token):
-        raise IcebergPublicationError("bearer token must not contain whitespace")
+    renew = None
+    if client_id or client_secret_ref:
+        scope = scope or DEFAULT_CLIENT_SCOPE
+        if not _CLIENT_ID.fullmatch(client_id or ""):
+            raise IcebergPublicationError("client_id is missing or invalid")
+        if not _SCOPE.fullmatch(scope):
+            raise IcebergPublicationError("scope must be space-separated OAuth scope names")
+        if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", client_secret_ref or ""):
+            raise IcebergPublicationError("client_secret_ref must name an environment variable")
+        client_secret = resolve_secret_ref(client_secret_ref, dict(runtime_env()), field="client_secret_ref")
+        if not client_secret:
+            raise IcebergPublicationError("the secret named by client_secret_ref is not set")
+
+        def renew():
+            return _client_token(
+                uri, client_id=client_id, client_secret=client_secret, scope=scope, pin_public=pin_public
+            )
+
+        token = renew()
+    else:
+        if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", token_env):
+            raise IcebergPublicationError("the configured bearer-token environment variable is missing or invalid")
+        token = resolve_secret_ref(token_env, dict(runtime_env()), field="credential_ref", file_first=False)
+        if not token:
+            raise IcebergPublicationError("the configured bearer-token environment variable is missing or invalid")
+        if any(character.isspace() for character in token):
+            raise IcebergPublicationError("bearer token must not contain whitespace")
     extra_schemes = warehouse_schemes(warehouse)
     try:
         from pyiceberg.catalog.rest import RestCatalog
@@ -172,23 +266,14 @@ def rest_catalog(uri, *, warehouse, token_env="GRC_LAKE_ICEBERG_TOKEN", allow_ht
                 self.properties["token"] = token
 
             def _create_session(self):
-                session = super()._create_session()
-                session.trust_env = False
-                if pin_public:
-                    adapter = netguard.pinned_requests_adapter(label="iceberg rest catalog")
-                    session.mount("https://", adapter)
-                    session.mount("http://", adapter)
-                request = session.request
-
-                def bounded_request(method, url, **kwargs):
-                    kwargs["timeout"] = 30
-                    kwargs["allow_redirects"] = False
-                    return request(method, url, **kwargs)
-
-                session.request = bounded_request  # type: ignore[method-assign,assignment]
-                return session
+                return _harden_session(super()._create_session(), pin_public=pin_public)
 
             def _refresh_token(self):
+                if renew is not None:
+                    renewed = renew()
+                    self.properties["token"] = renewed
+                    self._session.auth.auth_manager._token = renewed  # type: ignore[union-attr]
+                    return
                 raise IcebergPublicationError(
                     "catalog token was rejected or expired; refresh it externally before retrying"
                 )

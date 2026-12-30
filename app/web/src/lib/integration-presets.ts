@@ -354,9 +354,9 @@ const PRESETS: Record<string, IntegrationPreset> = {
     summary:
       "Point GRC Lake at the Iceberg tables or Parquet data you already run. For Amazon Security Lake, choose Glue and the region; the OCSF presets map CloudTrail and Security Hub tables to evidence.",
     providerSetup:
-      "Grant a read-only role glue:GetDatabase and glue:GetTable on the lake database plus s3:GetObject and s3:ListBucket on the data prefix, or issue a short-lived REST catalog token.",
+      "Grant a read-only role glue:GetDatabase and glue:GetTable on the lake database plus s3:GetObject and s3:ListBucket on the data prefix, or create a read-only client in your REST catalog, such as Polaris.",
     trustOpsInput:
-      "Source type, region or catalog URI, optional role ARN, and, for sources other than Security Lake, a mapping supplied through the API or CLI.",
+      "Source type, region or catalog URI, optional role ARN or client ID and secret reference, and, for sources other than Security Lake, a mapping supplied through the API or CLI.",
     advancedTitle: "How reads work",
     advancedDetails: [
       "Filters and the watermark are pushed into Iceberg or Parquet scans; nothing is written to the lake.",
