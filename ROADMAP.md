@@ -1,8 +1,8 @@
 # GRC Lake roadmap
 
-Status as of v0.3.27, checked **2026-12-12**; **v0.3.27 is published**.
-This release refreshes runtime dependencies and includes first-admin bootstrap,
-OIDC return paths, and collection-aware POC readiness.
+Status as of v0.3.28, checked **2026-12-29**; **v0.3.28 is published**.
+This release adds OCSF 1.3 to 1.10 findings, an OpenControl export, evidence validity
+periods, approved and retested fix tasks, and an asset inventory page.
 Deeper provider, safeguard-contract and capacity qualification remain below.
 Start with [current state and coverage](docs/CURRENT_STATE.md) for shipped paths
 and qualification boundaries. This roadmap describes remaining work, not promises
@@ -22,7 +22,7 @@ approval is implied by preparing this process.
 Releases 0.3.13 through 0.3.22 separated control-test posture from framework
 results, bounded graph layouts and reads, scoped evidence by provider and source
 account, and hardened transport and review-state validation. Published-artifact
-verification now covers v0.3.27 in the [publication receipt](docs/RELEASE_READINESS.md#verified-0327-publication).
+verification now covers v0.3.28 in the [publication receipt](docs/RELEASE_READINESS.md#verified-0328-publication).
 Provider depth, independent mapping review and measured capacity remain separate
 work below. Correctness, security, migration and supported-workflow regressions
 remain release blockers.
@@ -116,7 +116,7 @@ provider HA and production capacity remain unqualified by this audit.
 
 ## Release work
 
-v0.3.27 is published. The earlier 0.3.3 changes include dependency remediation,
+v0.3.28 is published. The earlier 0.3.3 changes include dependency remediation,
 authentication hardening, evidence eligibility, versioned CCF governance, exact
 lineage and frozen requirement-gap explanations. The console now exposes those
 gaps and record-level investigation, with bounded graph navigation and shared

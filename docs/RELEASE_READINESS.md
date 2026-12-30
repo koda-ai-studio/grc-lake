@@ -1,11 +1,11 @@
 # Release readiness
 
-GRC Lake **0.3.27 is published** on
-[PyPI](https://pypi.org/project/grc-lake/0.3.27/),
-[GitHub](https://github.com/koda-ai-studio/grc-lake/releases/tag/v0.3.27), and as
-`ghcr.io/koda-ai-studio/grc-lake:0.3.27`.
-Use the [v0.3.27 release templates](https://github.com/koda-ai-studio/grc-lake/tree/v0.3.27)
-for a published deployment. The [publication receipt](#verified-0327-publication)
+GRC Lake **0.3.28 is published** on
+[PyPI](https://pypi.org/project/grc-lake/0.3.28/),
+[GitHub](https://github.com/koda-ai-studio/grc-lake/releases/tag/v0.3.28), and as
+`ghcr.io/koda-ai-studio/grc-lake:0.3.28`.
+Use the [v0.3.28 release templates](https://github.com/koda-ai-studio/grc-lake/tree/v0.3.28)
+for a published deployment. The [publication receipt](#verified-0328-publication)
 records the verified source, artifact hashes and runtime checks. Later changes
 on `main` are unreleased until a new tag passes the release gates.
 
@@ -35,9 +35,9 @@ Listing the root [GRC Lake Readiness action](CI_GATE.md#readiness-summary-action
 GitHub Marketplace is a manual maintainer step after a release tag is published; the
 release workflow does not publish it.
 
-## 0.3.28 candidate
+## 0.3.28 release
 
-This candidate adds OCSF 1.3 to 1.10 findings and user, role and group grants, an
+This release adds OCSF 1.3 to 1.10 findings and user, role and group grants, an
 OpenControl export of reviewed mappings, evidence validity periods by type,
 framework results that stop passing when their evidence expires,
 workflows that turn findings into approved and retested fix tasks, an asset
@@ -83,9 +83,7 @@ which records the check's own reads, and the snapshot chain. An API key, an open
 task and a workflow paused for approval all still worked. This does not qualify a
 production migration.
 
-0.3.27 remains the published release. Independent review, merge, exact-main CI,
-release image/runtime gates and published-artifact verification are required
-before tagging or describing 0.3.28 as published.
+See the [publication receipt](#verified-0328-publication) for the published artifacts.
 
 ## 0.3.27 release
 
@@ -518,6 +516,43 @@ for security, correctness, supported-workload performance and setup/documentatio
 repairs. Independent human review, required PR checks, exact-main CI and published
 artifact/runtime verification remain release gates; this candidate section is not
 a completion receipt.
+
+## Verified 0.3.28 publication
+
+Verified on December 29, 2026. All eight jobs in the
+[release workflow](https://github.com/koda-ai-studio/grc-lake/actions/runs/52656621060)
+passed, including image, chart, PyPI, GitHub release and MCP Registry publication.
+The annotated `v0.3.28` tag resolves to
+`2a2b10da6cb7323b1ba24114b5002102ff3fa573`, whose
+[main CI](https://github.com/koda-ai-studio/grc-lake/actions/runs/52632718927)
+passed. Changes merged after that commit are not in this release.
+
+The wheel and sdist downloaded from the GitHub release match the PyPI SHA-256
+hashes, and the chart pulled from the registry matches the GitHub release file:
+
+| Artifact                           | SHA-256                                                            |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| `grc_lake-0.3.28-py3-none-any.whl` | `49261f07aee377412fe93dc0dd64a3f3207eedf8a107b4103f83dc8cebc66387` |
+| `grc_lake-0.3.28.tar.gz`           | `be4ad5f3b74ab97c2e743f3b60175afab41204a348adc66241b4313684f5e2b2` |
+| `grc-lake-0.3.28.tgz`              | `73e51a136b04bfb19e0f7b15e05fd2cffed6d9bb946fea810d470a9670e56c0d` |
+
+The image tags `0.3.28` and `latest` resolved to the multi-platform index
+`sha256:dd2ca54b788a2df946f1c16704c6975e768abc9bb94c6124eee3c25bc027d6be`,
+containing Linux amd64 and arm64 images. A local scan of both published
+architectures passed the HIGH/CRITICAL and fixable MEDIUM policy. It reported one
+finding, CVE-2026-137940 in Pillow, rated MEDIUM with no fixed version. This is a dated
+scan result, not a guarantee against future advisories.
+
+The publishing workflow also passed the authenticated runtime checks on both
+architectures before pushing the image. GitHub attestations for the wheel, sdist,
+chart and published image index were verified against the exact source commit,
+tag and release workflow, with self-hosted runners denied. A fresh PyPI
+`grc-lake[server,mcp,sdk]==0.3.28` installation outside the checkout passed
+`tools/smoke_installed_package.py`: installed package roots, bundled catalogs,
+console and integrity route.
+
+This receipt does not qualify live providers, production capacity, mapping
+review or a production migration.
 
 ## Verified 0.3.27 publication
 
