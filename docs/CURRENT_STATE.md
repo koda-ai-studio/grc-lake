@@ -1,9 +1,17 @@
 # Current state and coverage
 
-Release verification: **2026-12-12**. Latest published release checked: **v0.3.27**.
-See the [publication receipt](RELEASE_READINESS.md#verified-0327-publication) for artifact and runtime evidence.
+Release verification: **2026-12-29**. Latest published release checked: **v0.3.28**.
+See the [publication receipt](RELEASE_READINESS.md#verified-0328-publication) for artifact and runtime evidence.
 Changes on `main` or in a pull request can be newer than the published package. Check the [releases](https://github.com/koda-ai-studio/grc-lake/releases)
 and [changelog](../CHANGELOG.md) for the version you install.
+
+0.3.28 reads OCSF 1.3 to 1.10, exports reviewed mappings as OpenControl, gives imported
+evidence a validity period, turns findings into approved and retested fix tasks, and
+adds an asset inventory. Its five new safeguards have proposed mappings only. Published
+installation, provenance and image checks passed within the recorded scope; live
+providers and production capacity remain unqualified. See the
+[release notes](RELEASE_READINESS.md#0328-release) for results that can change after
+upgrading and for known limits.
 
 0.3.27 refreshes the published runtime dependencies. Both published image
 architectures passed the vulnerability policy on December 12, 2026; a fresh

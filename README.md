@@ -54,7 +54,7 @@ to the demo command.
 **Docker demo** (public image, no registry login):
 
 ```bash
-git clone --branch v0.3.27 --depth 1 https://github.com/koda-ai-studio/grc-lake.git
+git clone --branch v0.3.28 --depth 1 https://github.com/koda-ai-studio/grc-lake.git
 cd grc-lake && docker compose up
 ```
 
@@ -69,8 +69,7 @@ cd grc-lake && uv sync --frozen --extra dev --extra server && make demo-local
 `GRC_LAKE_LAKE=./lake grc-lake-mcp`. See [agent credentials and workflows](docs/HEADLESS_GRC.md).
 
 **CI:** post a framework-readiness summary or gate a merge with the
-[readiness action](docs/CI_GATE.md#readiness-summary-action). The example targets
-the 0.3.28 candidate; use `@v0.3.27` until its release is published:
+[readiness action](docs/CI_GATE.md#readiness-summary-action). For example:
 
 ```yaml
 - uses: koda-ai-studio/grc-lake@v0.3.28
